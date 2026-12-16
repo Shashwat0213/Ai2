@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d19">
+<title>NEXUS AI — Multi-model workspace</title>
+<style>
+:root{color-scheme:dark;--bg:#080d19;--panel:#101827;--panel2:#151f31;--line:#26354b;--text:#e8f0ff;--muted:#91a0b8;--blue:#55c8ff;--purple:#9b8cff;--green:#56e0b0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#152b49 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,select,textarea{font:inherit}button{cursor:pointer}.app{min-height:100vh;display:grid;grid-template-columns:270px 1fr}
+.sidebar{background:#0b1220;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:11px;padding:4px 8px}.logo{width:38px;height:38px;border-radius:13px;background:linear-gradient(135deg,#49caff,#8978ff);display:grid;place-items:center;color:#06101c;font-weight:900;font-size:19px;box-shadow:0 8px 30px #43baff35}.brand strong{letter-spacing:2px;font-size:15px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.5px}
+.newchat,.send{border:0;background:linear-gradient(120deg,#55c8ff,#8d86ff);color:#07111d;font-weight:800;border-radius:12px;padding:11px 14px}.newchat{width:100%;text-align:left}.side-label{color:#687a96;font-size:10px;font-weight:800;letter-spacing:1.5px;padding:0 9px}.side-note{margin-top:auto;border:1px solid var(--line);border-radius:13px;padding:12px;color:var(--muted);font-size:11px}.side-note b{color:var(--green)}
+.main{display:flex;flex-direction:column;min-width:0;min-height:100vh}.topbar{height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;gap:12px;background:#0b1220a8;backdrop-filter:blur(14px);position:sticky;top:0;z-index:2}.top-left{display:flex;align-items:center;gap:10px}.topbar h1{font-size:14px;margin:0}.status{color:var(--green);font-size:11px}.controls{display:flex;gap:8px;align-items:center}.field{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:210px;outline:none}.field:focus,textarea:focus{border-color:var(--blue)}.iconbtn{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:9px 12px}
+.content{width:min(900px,100%);margin:0 auto;padding:34px 24px 160px;flex:1}.welcome{text-align:center;padding:9vh 10px 30px}.orb{width:68px;height:68px;margin:0 auto 20px;border-radius:23px;background:linear-gradient(145deg,#183b5b,#25204c);border:1px solid #3a6282;display:grid;place-items:center;font-size:30px;box-shadow:0 0 60px #46bfff20}.welcome h2{font-size:clamp(26px,5vw,40px);letter-spacing:-1.5px;margin:0 0 9px}.gradient{background:linear-gradient(90deg,#6bd5ff,#b2a0ff);background-clip:text;color:transparent}.welcome p{color:var(--muted);max-width:480px;margin:0 auto}.suggestions{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-width:620px;margin:25px auto}.suggestion{background:#101a2a;border:1px solid var(--line);color:#cbd8eb;border-radius:13px;text-align:left;padding:13px}.suggestion:hover{border-color:#4baedb;background:#132238}
+#chat{display:flex;flex-direction:column;gap:20px}.message{display:flex;gap:12px;align-items:flex-start}.avatar{width:30px;height:30px;flex:none;border-radius:10px;display:grid;place-items:center;background:#18334b;color:var(--blue);font-weight:800}.message.user .avatar{background:#342b59;color:#c3b5ff}.bubble{min-width:0;max-width:calc(100% - 45px);padding:12px 15px;border:1px solid var(--line);background:#111b2b;border-radius:4px 15px 15px 15px;white-space:pre-wrap;overflow-wrap:anywhere}.message.user{flex-direction:row-reverse}.message.user .bubble{background:#192640;border-radius:15px 4px 15px 15px}.bubble pre{overflow:auto;background:#080e19;padding:12px;border-radius:9px}.bubble code{font-family:ui-monospace,monospace;color:#9ee5ff}.meta{font-size:10px;color:#7486a2;margin-top:7px}
+.composer-wrap{position:fixed;bottom:0;left:270px;right:0;padding:18px 24px 22px;background:linear-gradient(180deg,transparent,#080d19 24%);z-index:3}.composer{width:min(850px,100%);margin:auto;background:#111b2b;border:1px solid #34445c;border-radius:17px;padding:10px;box-shadow:0 18px 60px #0008}.composer textarea{width:100%;resize:none;min-height:48px;max-height:150px;border:0;background:transparent;color:var(--text);outline:none;padding:8px}.compose-bottom{display:flex;justify-content:space-between;align-items:center;padding:4px 3px 0 8px;color:#71829c;font-size:10px}.send{padding:9px 17px}.send:disabled{opacity:.45;cursor:wait}.hint{text-align:center;color:#66758d;font-size:10px;margin-top:8px}
+.toast{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#382027;border:1px solid #74414a;color:#ffd5d9;padding:10px 15px;border-radius:10px;z-index:10;display:none;max-width:90vw}
+.mobile-menu{display:none}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.main{min-height:100dvh}.topbar{height:auto;min-height:66px;padding:12px 14px;flex-wrap:wrap}.topbar h1{font-size:13px}.controls{width:100%}.field{flex:1;max-width:none;min-width:0;padding:8px}.content{padding:22px 14px 150px}.welcome{padding-top:7vh}.suggestions{grid-template-columns:1fr}.composer-wrap{left:0;padding:12px 12px max(14px,env(safe-area-inset-bottom))}.bubble{max-width:calc(100% - 42px)}.mobile-menu{display:block}.status{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="logo">N</div><div><strong>NEXUS AI</strong><small>INTELLIGENCE WORKSPACE</small></div></div>
+  <button class="newchat" id="newChat">＋ &nbsp; New conversation</button>
+  <div class="side-label">WORKSPACE</div>
+  <div style="color:#aab8cc;padding:0 9px;font-size:12px">Multi-model chat</div>
+  <div class="side-note"><b>● Secure connection</b><br><br>Provider keys are stored on your server, never in this browser.</div>
+</aside>
+<main class="main">
+<header class="topbar">
+  <div class="top-left"><div class="logo" style="width:32px;height:32px;border-radius:10px">N</div><div><h1>AI Workspace</h1><div class="status" id="status">● Connecting to backend…</div></div></div>
+  <div class="controls">
+    <select class="field" id="provider" aria-label="Provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select>
+    <select class="field" id="model" aria-label="Model"><option>Loading models…</option></select>
+    <button class="iconbtn" id="clear" title="Clear chat">↺</button>
+  </div>
+</header>
+<div class="content">
+  <section class="welcome" id="welcome">
+    <div class="orb">✦</div>
+    <h2>Think beyond.<br><span class="gradient">Create without limits.</span></h2>
+    <p>One workspace for your favourite AI models. Ask questions, build projects, write code and explore ideas.</p>
+    <div class="suggestions">
+      <button class="suggestion" data-prompt="Explain a difficult topic in simple steps.">✧ &nbsp; Explain something</button>
+      <button class="suggestion" data-prompt="Help me build a modern website with HTML, CSS and JavaScript.">⌘ &nbsp; Build a website</button>
+      <button class="suggestion" data-prompt="Give me five creative project ideas I can build.">◇ &nbsp; Brainstorm ideas</button>
+      <button class="suggestion" data-prompt="Review this code and suggest improvements:">⌁ &nbsp; Improve my code</button>
+    </div>
+  </section>
+  <section id="chat" aria-live="polite"></section>
+</div>
+</main>
+</div>
+<div class="composer-wrap">
+  <div class="composer">
+    <textarea id="prompt" rows="1" placeholder="Message NEXUS AI…"></textarea>
+    <div class="compose-bottom"><span>Enter to send · Shift + Enter for new line</span><button class="send" id="send">Send&nbsp; ↑</button></div>
+  </div>
+  <div class="hint">AI can make mistakes. Check important information.</div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const API_BASE = ""; // Same-origin Render deployment. For separate GitHub Pages frontend, set this to your Render URL.
+const $ = id => document.getElementById(id);
+const provider = $("provider"), model = $("model"), promptBox = $("prompt"), chat = $("chat");
+let history = [], busy = false;
+
+function toast(message){const el=$("toast");el.textContent=message;el.style.display="block";setTimeout(()=>el.style.display="none",4500)}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function formatText(text){
+  let safe=escapeHtml(text);
+  safe=safe.replace(/```([\s\S]*?)```/g,(_,code)=>'<pre><code>'+code.trim()+'</code></pre>');
+  safe=safe.replace(/`([^`]+)`/g,'<code>$1</code>');
+  safe=safe.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>');
+  return safe;
+}
+function addMessage(role,text,meta=""){
+  $("welcome").style.display="none";
+  const row=document.createElement("div");row.className="message "+role;
+  const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"✦";
+  const bubble=document.createElement("div");bubble.className="bubble";bubble.innerHTML=formatText(text);
+  if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;bubble.appendChild(m)}
+  row.append(avatar,bubble);chat.appendChild(row);window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"});return row;
+}
+async function loadModels(){
+  model.innerHTML='<option>Loading models…</option>';
+  try{
+    const r=await fetch(`${API_BASE}/api/models/${provider.value}`);
+    const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load models");
+    model.innerHTML="";
+    const models=d.models||[];
+    if(!models.length)throw new Error("No models were returned by this provider.");
+    models.sort((a,b)=>a.id.localeCompare(b.id));
+    for(const item of models){const o=document.createElement("option");o.value=item.id;o.textContent=item.id;model.appendChild(o)}
+    $("status").textContent="● Connected · "+models.length+" models";
+  }catch(e){model.innerHTML='<option value="">Models unavailable</option>';$("status").textContent="● Backend needs configuration";toast(e.message)}
+}
+async function sendMessage(){
+  const text=promptBox.value.trim();if(!text||busy)return;
+  if(!model.value){toast("Select an available model first.");return}
+  busy=true;$("send").disabled=true;promptBox.value="";
+  addMessage("user",text);history.push({role:"user",content:text});
+  const pending=addMessage("assistant","Thinking…");
+  try{
+    const r=await fetch(`${API_BASE}/api/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:provider.value,model:model.value,messages:history})});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||"Request failed");
+    pending.remove();addMessage("assistant",d.reply,provider.value+" · "+model.value);
+    history.push({role:"assistant",content:d.reply});
+  }catch(e){pending.remove();addMessage("assistant","I couldn't complete that request. "+e.message);history.pop()}
+  finally{busy=false;$("send").disabled=false;promptBox.focus()}
+}
+$("send").addEventListener("click",sendMessage);
+promptBox.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
+provider.addEventListener("change",loadModels);
+$("clear").addEventListener("click",()=>{history=[];chat.innerHTML="";$("welcome").style.display="block"});
+$("newChat").addEventListener("click",()=>$("clear").click());
+document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>{promptBox.value=b.dataset.prompt;promptBox.focus()}));
+fetch(`${API_BASE}/api/health`).then(r=>r.json()).then(d=>{$("status").textContent=d.status==="ok"?"● Backend online":"● Backend offline"}).catch(()=>$("status").textContent="● Backend offline");
+loadModels();
+</script>
+</body>
+</html>
