@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080d19"><meta name="description" content="NEXUS AI multi-model workspace with secure cloud chat history">
 <title>NEXUS AI — Intelligence Workspace</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon-192.png"><link rel="stylesheet" href="./style.css">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -62,10 +62,22 @@
   </main>
 </div>
 <div id="composerWrap" class="composer-wrap" hidden>
-  <form id="composer"><textarea id="prompt" rows="2" maxlength="12000" placeholder="Message NEXUS AI…"></textarea><div><small>Enter to send · Shift+Enter for new line</small><button id="send" type="submit">Send ↑</button></div></form>
+  <form id="composer"><textarea id="prompt" rows="2" maxlength="12000" placeholder="Message NEXUS AI…"></textarea><div class="composer-actions">
+    <small>Enter to send · Shift+Enter for new line</small>
+    <button id="send" type="submit">Send ↑</button>
+  </div>
+  <div class="voice-controls" aria-label="Voice assistant controls">
+    <button id="voiceListen" class="voice-button" type="button" aria-pressed="false">🎙 Start listening</button>
+    <select id="voiceLanguage" aria-label="Voice language">
+      <option value="hi-IN">हिन्दी</option>
+      <option value="en-IN">English (India)</option>
+      <option value="en-US">English (US)</option>
+    </select>
+    <button id="voiceOutput" class="voice-button" type="button" aria-pressed="false">🔇 Voice replies off</button>
+    <span id="voiceStatus" role="status" aria-live="polite">Voice is off until you start it.</span>
+  </div></form>
   <p class="footnote">AI can make mistakes. Check important information.</p>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="./app.js"></script>
 </body></html>
- 
