@@ -21,6 +21,7 @@ const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 const $ = id => document.getElementById(id);
 let currentUser = null, messages = [], currentChatId = null, busy = false, authMode = "signin", saveTimer = null;
+let recognition = null, voiceOutputEnabled = false;
 
 function toast(message, duration=4200) { const el=$("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(el._timer); el._timer=setTimeout(()=>el.classList.remove("show"),duration); }
 function setAuthMessage(message, error=true) { $("authMessage").textContent=message; $("authMessage").classList.toggle("success",!error); }
@@ -32,10 +33,134 @@ $("switchAuth").addEventListener("click",()=>setAuthMode(authMode==="signin"?"si
 $("authForm").addEventListener("submit",async e=>{e.preventDefault(); const email=$("email").value.trim(), password=$("password").value; const btn=$("authSubmit"); btn.disabled=true; setAuthMessage("Please wait…",false); try { if(authMode==="signup"){const name=$("displayName").value.trim(); if(!name) throw Error("Enter your name."); const cred=await createUserWithEmailAndPassword(auth,email,password); await updateProfile(cred.user,{displayName:name}); } else { await signInWithEmailAndPassword(auth,email,password); } } catch(err){setAuthMessage(authError(err));} finally {btn.disabled=false;} });
 $("googleSignIn").addEventListener("click",async()=>{try{setAuthMessage("Opening Google sign-in…",false);await signInWithPopup(auth,googleProvider);}catch(err){setAuthMessage(authError(err));}});
 $("forgotPassword").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){setAuthMessage("Enter your email address first.");return;}try{await sendPasswordResetEmail(auth,email);setAuthMessage("Password reset email sent. Check your inbox.",false);}catch(err){setAuthMessage(authError(err));}});
-$("signOut").addEventListener("click",async()=>{if(confirm("Sign out of NEXUS AI?")) await signOut(auth);});
+$("signOut").addEventListener("click",async()=>{if(confirm("Sign out of NEXUS AI?")) { stopListening(false); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); await signOut(auth); }});
 function authError(err){const code=err?.code||"";const map={"auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Use a password with at least 6 characters.","auth/invalid-credential":"Email or password is incorrect.","auth/popup-closed-by-user":"Google sign-in was cancelled.","auth/unauthorized-domain":"Add shashwat0213.github.io to Firebase Authorized domains.","auth/operation-not-allowed":"Enable this sign-in method in Firebase Authentication."};return map[code]||err?.message||"Authentication failed.";}
 
-onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();});
+// Voice Assistant: browser-native speech APIs; voice is opt-in and uses the same chat pipeline.
+function speechRecognitionConstructor() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+function updateVoiceControls(listening = false) {
+  const button = $("voiceListen");
+  if (!button) return;
+  button.textContent = listening ? "■ Stop listening" : "🎙 Start listening";
+  button.setAttribute("aria-pressed", String(listening));
+}
+function stopListening(showStatus = true) {
+  if (recognition) {
+    const active = recognition;
+    recognition = null;
+    try { active.stop(); } catch (_) {}
+  }
+  updateVoiceControls(false);
+  if (showStatus && $("voiceStatus")) $("voiceStatus").textContent = "Listening stopped.";
+}
+function startListening() {
+  const SpeechRecognitionAPI = speechRecognitionConstructor();
+  if (!SpeechRecognitionAPI) {
+    toast("Voice input is not supported in this browser. Try an updated Chrome browser.");
+    $("voiceStatus").textContent = "Voice input is not supported in this browser.";
+    return;
+  }
+  if (!window.isSecureContext) {
+    toast("Microphone access requires HTTPS.");
+    $("voiceStatus").textContent = "Open NEXUS using its HTTPS website.";
+    return;
+  }
+  if (recognition) { stopListening(); return; }
+  if (busy) { toast("Wait for the current AI reply to finish."); return; }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  const active = new SpeechRecognitionAPI();
+  recognition = active;
+  active.lang = $("voiceLanguage").value;
+  active.continuous = false;
+  active.interimResults = true;
+  active.maxAlternatives = 1;
+  let finalTranscript = "";
+  let transcriptSubmitted = false;
+  active.onstart = () => {
+    updateVoiceControls(true);
+    $("voiceStatus").textContent = "Listening… speak now.";
+  };
+  active.onresult = event => {
+    let interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0]?.transcript || "";
+      if (event.results[i].isFinal) finalTranscript += transcript + " ";
+      else interim += transcript;
+    }
+    $("voiceStatus").textContent = interim ? "Hearing: " + interim : "Recognizing speech…";
+    if (finalTranscript.trim() && !transcriptSubmitted) {
+      transcriptSubmitted = true;
+      const text = finalTranscript.trim();
+      $("prompt").value = text;
+      $("voiceStatus").textContent = "Sending your voice message…";
+      window.setTimeout(() => {
+        if (!busy) $("composer").requestSubmit();
+      }, 0);
+    }
+  };
+  active.onerror = event => {
+    const messages = {
+      "not-allowed": "Microphone permission was blocked. Allow microphone access in browser settings.",
+      "no-speech": "No speech detected. Tap Start listening and try again.",
+      "audio-capture": "No microphone was found or it is unavailable.",
+      "network": "Speech recognition network error. Check your internet connection."
+    };
+    const message = messages[event.error] || "Voice input error: " + event.error;
+    $("voiceStatus").textContent = message;
+    if (event.error !== "no-speech") toast(message);
+  };
+  active.onend = () => {
+    if (recognition === active) recognition = null;
+    updateVoiceControls(false);
+    if (!$("voiceStatus").textContent.startsWith("Sending")) {
+      $("voiceStatus").textContent = "Listening stopped.";
+    }
+  };
+  try { active.start(); }
+  catch (error) {
+    recognition = null;
+    updateVoiceControls(false);
+    $("voiceStatus").textContent = "Could not start microphone. Try again.";
+    toast("Could not start voice input: " + error.message);
+  }
+}
+function speakReply(text) {
+  if (!voiceOutputEnabled || !("speechSynthesis" in window) || !text) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = $("voiceLanguage").value;
+  utterance.rate = 1;
+  utterance.pitch = 1;
+  const voices = window.speechSynthesis.getVoices();
+  const prefix = utterance.lang.toLowerCase().split("-")[0];
+  const preferred = voices.find(voice => voice.lang.toLowerCase() === utterance.lang.toLowerCase())
+    || voices.find(voice => voice.lang.toLowerCase().startsWith(prefix));
+  if (preferred) utterance.voice = preferred;
+  utterance.onerror = () => {
+    $("voiceStatus").textContent = "Could not play the spoken reply. Check device sound settings.";
+  };
+  window.speechSynthesis.speak(utterance);
+}
+$("voiceListen").addEventListener("click", () => {
+  if (recognition) stopListening();
+  else startListening();
+});
+$("voiceOutput").addEventListener("click", () => {
+  voiceOutputEnabled = !voiceOutputEnabled;
+  $("voiceOutput").textContent = voiceOutputEnabled ? "🔊 Voice replies on" : "🔇 Voice replies off";
+  $("voiceOutput").setAttribute("aria-pressed", String(voiceOutputEnabled));
+  if (!voiceOutputEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  $("voiceStatus").textContent = voiceOutputEnabled ? "Spoken AI replies enabled." : "Spoken AI replies disabled.";
+});
+$("voiceLanguage").addEventListener("change", () => {
+  if (recognition) stopListening(false);
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  $("voiceStatus").textContent = "Voice language: " + $("voiceLanguage").selectedOptions[0].textContent;
+});
+
+onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();});
 function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
@@ -51,7 +176,7 @@ function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveCur
 async function saveCurrentChat(){if(!currentUser||!currentChatId||!messages.length)return;const first=messages.find(m=>m.role==="user")?.content||"New conversation";const title=first.replace(/\s+/g," ").slice(0,58)||"New conversation";const ref=doc(db,"users",currentUser.uid,"chats",currentChatId);await setDoc(ref,{title,messages:messages.slice(-80),provider:$("provider").value,model:$("model").value,updatedAt:serverTimestamp(),createdAt:serverTimestamp()},{merge:true});await loadHistory(currentChatId);}
 async function loadHistory(activeId=null){if(!currentUser)return;const list=$("historyList");list.innerHTML="<p class='empty-history'>Loading your chats…</p>";try{const q=query(collection(db,"users",currentUser.uid,"chats"),orderBy("updatedAt","desc"),limit(50));const snap=await getDocs(q);list.replaceChildren();if(snap.empty){list.innerHTML="<p class='empty-history'>Your conversations will appear here.</p>";return;}snap.forEach(item=>{const data=item.data();const wrap=document.createElement("div");wrap.className="history-row";const open=document.createElement("button");open.className="history-item"+(item.id===activeId?" active":"");open.textContent=data.title||"New conversation";open.title=data.title||"New conversation";open.addEventListener("click",()=>openChat(item.id));const del=document.createElement("button");del.className="delete-chat";del.type="button";del.textContent="×";del.title="Delete conversation";del.addEventListener("click",async()=>{if(!confirm("Delete this cloud conversation?"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"chats",item.id));if(currentChatId===item.id)newChat();await loadHistory(currentChatId);}catch(e){toast(e.message);}});wrap.append(open,del);list.append(wrap);});}catch(e){list.innerHTML="<p class='empty-history'>Could not load chat history. Check Firestore rules.</p>";toast(e.message);}}
 async function openChat(id){if(busy)return;try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chats",id));if(!snap.exists())throw Error("Conversation not found.");const data=snap.data();currentChatId=id;messages=Array.isArray(data.messages)?data.messages:[];$("provider").value=data.provider||"groq";await loadModels();if(data.model&&[...$("model").options].some(o=>o.value===data.model))$("model").value=data.model;$("chat").replaceChildren();$("welcome").hidden=messages.length>0;messages.forEach(m=>addMessage(m.role,m.content,m.role==="assistant"?`${data.provider||"AI"} · ${data.model||""}`:""));await loadHistory(id);}catch(e){toast(e.message);}}
-async function sendMessage(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}busy=true;$("send").disabled=true;$("prompt").value="";messages.push({role:"user",content:text});addMessage("user",text);const pending=addMessage("assistant","Thinking…");try{const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages:messages.slice(-40)})});pending.remove();messages.push({role:"assistant",content:data.reply});addMessage("assistant",data.reply,$("provider").value+" · "+$("model").value);await saveCurrentChat();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("prompt").focus();}}
+async function sendMessage(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}busy=true;$("send").disabled=true;$("prompt").value="";messages.push({role:"user",content:text});addMessage("user",text);const pending=addMessage("assistant","Thinking…");try{const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages:messages.slice(-40)})});pending.remove();messages.push({role:"assistant",content:data.reply});addMessage("assistant",data.reply,$("provider").value+" · "+$("model").value);speakReply(data.reply);await saveCurrentChat();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("prompt").focus();}}
 $("composer").addEventListener("submit",sendMessage);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
 document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{$("prompt").value=button.dataset.prompt;$("prompt").focus();}));
