@@ -1,413 +1,59 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, updateProfile, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, getDocs, getDoc, deleteDoc, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-"use strict";
+// Existing Firebase project configuration supplied by the owner.
+const firebaseConfig = {
+  apiKey: "AIzaSyC9L-G7qBfr6IXsfdT5L8IVCOvZMIA4x4w",
+  authDomain: "workflow-709b0.firebaseapp.com",
+  projectId: "workflow-709b0",
+  storageBucket: "workflow-709b0.firebasestorage.app",
+  messagingSenderId: "95805617611",
+  appId: "1:95805617611:web:094d75cf6fff174a98f24e",
+  measurementId: "G-SXCM6KQLWM"
+};
 
-/* ==========================================
-   NEXUS AI — MULTI MODEL WORKSPACE
-   Backend: Render
-========================================== */
-
-// ACTUAL RENDER BACKEND URL
 const API_BASE = "https://nexus-ai-c4e2.onrender.com";
-
-// DOM HELPER
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
 const $ = id => document.getElementById(id);
-
-// APPLICATION STATE
-let messages = [];
-let busy = false;
-let requestController = null;
-
-// ==========================================
-// NOTIFICATIONS
-// ==========================================
-
-function toast(message) {
-  const element = $("toast");
-
-  if (!element) return;
-
-  element.textContent = message;
-  element.style.display = "block";
-
-  clearTimeout(toast.timer);
-
-  toast.timer = setTimeout(() => {
-    element.style.display = "none";
-  }, 4500);
-}
-
-// ==========================================
-// HTML SECURITY
-// ==========================================
-
-function esc(value) {
-  return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
-}
-
-// ==========================================
-// MESSAGE FORMATTING
-// ==========================================
-
-function format(value) {
-  let text = esc(value);
-
-  text = text.replace(
-    /```([\s\S]*?)```/g,
-    (_, code) => `<pre><code>${code.trim()}</code></pre>`
-  );
-
-  text = text.replace(
-    /`([^`]+)`/g,
-    "<code>$1</code>"
-  );
-
-  text = text.replace(
-    /\*\*(.*?)\*\*/g,
-    "<strong>$1</strong>"
-  );
-
-  return text.replace(/\n/g, "<br>");
-}
-
-// ==========================================
-// CHAT UI
-// ==========================================
-
-function add(role, text, meta = "") {
-  $("welcome").hidden = true;
-
-  const row = document.createElement("div");
-  row.className = "message " + role;
-
-  const avatar = document.createElement("div");
-  avatar.className = "avatar";
-  avatar.textContent = role === "user" ? "Y" : "✦";
-
-  const bubble = document.createElement("div");
-  bubble.className = "bubble";
-
-  bubble.innerHTML = format(text);
-
-  if (meta) {
-    const info = document.createElement("div");
-    info.className = "meta";
-    info.textContent = meta;
-    bubble.append(info);
-  }
-
-  row.append(avatar, bubble);
-  $("chat").append(row);
-
-  window.scrollTo({
-    top: document.body.scrollHeight,
-    behavior: "smooth"
-  });
-
-  return row;
-}
-
-// ==========================================
-// BACKEND API
-// ==========================================
-
-async function api(path, options = {}) {
-  const response = await fetch(API_BASE + path, {
-    ...options,
-    headers: {
-      ...options.headers
-    }
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(
-      data.error || `Backend error: ${response.status}`
-    );
-  }
-
-  return data;
-}
-
-// ==========================================
-// BACKEND HEALTH
-// ==========================================
-
-async function checkBackend() {
-  const status = $("status");
-
-  status.textContent = "Connecting to NEXUS AI...";
-
-  try {
-    await api("/api/health");
-
-    status.textContent = "● Backend online";
-    status.dataset.state = "online";
-
-    return true;
-
-  } catch (error) {
-    status.textContent = "● Backend offline";
-    status.dataset.state = "offline";
-
-    toast(error.message);
-
-    return false;
-  }
-}
-
-// ==========================================
-// AI PROVIDER MODELS
-// ==========================================
-
-async function models() {
-  const provider = $("provider").value;
-  const select = $("model");
-
-  select.innerHTML = '<option value="">Loading models...</option>';
-
-  select.disabled = true;
-
-  try {
-    const data = await api(
-      "/api/models/" + encodeURIComponent(provider)
-    );
-
-    const available = Array.isArray(data.models)
-      ? data.models
-      : [];
-
-    if (!available.length) {
-      throw new Error("No models available for " + provider);
-    }
-
-    select.innerHTML = "";
-
-    available
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .forEach(model => {
-        const option = document.createElement("option");
-
-        option.value = model.id;
-        option.textContent = model.name || model.id;
-
-        select.append(option);
-      });
-
-    select.disabled = false;
-
-    $("status").textContent = "● " + provider + " connected";
-
-  } catch (error) {
-    select.innerHTML =
-      '<option value="">Models unavailable</option>';
-
-    select.disabled = true;
-
-    $("status").textContent = "● Model connection failed";
-
-    toast(error.message);
-  }
-}
-
-// ==========================================
-// SEND MESSAGE
-// ==========================================
-
-async function send(event) {
-  event.preventDefault();
-
-  if (busy) return;
-
-  const input = $("prompt");
-  const text = input.value.trim();
-
-  if (!text) return;
-
-  if (!$("model").value) {
-    toast("Please select an available AI model.");
-    return;
-  }
-
-  busy = true;
-
-  $("send").disabled = true;
-
-  input.value = "";
-
-  add("user", text);
-
-  messages.push({
-    role: "user",
-    content: text
-  });
-
-  const waiting = add(
-    "assistant",
-    "NEXUS AI is thinking..."
-  );
-
-  requestController = new AbortController();
-
-  try {
-    const data = await api("/api/chat", {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json"
-      },
-
-      signal: requestController.signal,
-
-      body: JSON.stringify({
-        provider: $("provider").value,
-        model: $("model").value,
-        messages
-      })
-    });
-
-    if (!data.reply) {
-      throw new Error("Empty response received from AI.");
-    }
-
-    waiting.remove();
-
-    add(
-      "assistant",
-      data.reply,
-      $("provider").value + " · " + $("model").value
-    );
-
-    messages.push({
-      role: "assistant",
-      content: data.reply
-    });
-
-  } catch (error) {
-    waiting.remove();
-
-    if (error.name === "AbortError") {
-      add("assistant", "Request cancelled.");
-    } else {
-      add(
-        "assistant",
-        "Request failed: " + error.message
-      );
-
-      messages.pop();
-
-      toast(error.message);
-    }
-
-  } finally {
-    busy = false;
-
-    $("send").disabled = false;
-
-    requestController = null;
-
-    input.focus();
-  }
-}
-
-// ==========================================
-// NEW CHAT / CLEAR CHAT
-// ==========================================
-
-function clearChat() {
-  if (busy && requestController) {
-    requestController.abort();
-  }
-
-  messages = [];
-  busy = false;
-
-  $("chat").replaceChildren();
-
-  $("welcome").hidden = false;
-
-  $("send").disabled = false;
-
-  $("prompt").value = "";
-}
-
-// ==========================================
-// PROVIDER SWITCHING
-// ==========================================
-
-$("provider").addEventListener("change", async () => {
-  await models();
-});
-
-// ==========================================
-// CHAT FORM
-// ==========================================
-
-$("composer").addEventListener("submit", send);
-
-// ENTER TO SEND
-$("prompt").addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    $("composer").requestSubmit();
-  }
-});
-
-// ==========================================
-// BUTTON EVENTS
-// ==========================================
-
-$("clear").addEventListener("click", clearChat);
-
-$("newChat").addEventListener("click", clearChat);
-
-// ==========================================
-// SUGGESTED PROMPTS
-// ==========================================
-
-document.querySelectorAll("[data-prompt]").forEach(button => {
-  button.addEventListener("click", () => {
-    $("prompt").value = button.dataset.prompt;
-    $("prompt").focus();
-  });
-});
-
-// ==========================================
-// SERVICE WORKER / PWA
-// ==========================================
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", async () => {
-    try {
-      await navigator.serviceWorker.register("./sw.js");
-
-      console.log("NEXUS AI PWA service worker registered.");
-
-    } catch (error) {
-      console.error("PWA registration failed:", error);
-    }
-  });
-}
-
-// ==========================================
-// APPLICATION INITIALIZATION
-// ==========================================
-
-async function initialize() {
-  $("status").textContent = "Initializing NEXUS AI...";
-
-  await checkBackend();
-
-  await models();
-
-  console.log("NEXUS AI initialized.");
-}
-
-// START APPLICATION
-initialize();
+let currentUser = null, messages = [], currentChatId = null, busy = false, authMode = "signin", saveTimer = null;
+
+function toast(message, duration=4200) { const el=$("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(el._timer); el._timer=setTimeout(()=>el.classList.remove("show"),duration); }
+function setAuthMessage(message, error=true) { $("authMessage").textContent=message; $("authMessage").classList.toggle("success",!error); }
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function safeFormat(value) { let s=escapeHtml(value); s=s.replace(/```([\s\S]*?)```/g,(_,x)=>`<pre><code>${x.trim()}</code></pre>`); s=s.replace(/`([^`]+)`/g,"<code>$1</code>"); s=s.replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>"); return s; }
+function makeId() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+function setAuthMode(mode) { authMode=mode; const signup=mode==="signup"; $("authTitle").textContent=signup?"Create your account":"Welcome back"; $("authSubtitle").textContent=signup?"Create your private NEXUS AI workspace.":"Sign in to continue to your AI workspace."; $("nameLabel").hidden=!signup; $("displayName").hidden=!signup; $("displayName").required=signup; $("password").autocomplete=signup?"new-password":"current-password"; $("authSubmit").textContent=signup?"Create account":"Sign in"; $("forgotPassword").hidden=signup; $("switchText").textContent=signup?"Already have an account?":"New to NEXUS AI?"; $("switchAuth").textContent=signup?"Sign in":"Create account"; setAuthMessage(""); }
+$("switchAuth").addEventListener("click",()=>setAuthMode(authMode==="signin"?"signup":"signin"));
+$("authForm").addEventListener("submit",async e=>{e.preventDefault(); const email=$("email").value.trim(), password=$("password").value; const btn=$("authSubmit"); btn.disabled=true; setAuthMessage("Please wait…",false); try { if(authMode==="signup"){const name=$("displayName").value.trim(); if(!name) throw Error("Enter your name."); const cred=await createUserWithEmailAndPassword(auth,email,password); await updateProfile(cred.user,{displayName:name}); } else { await signInWithEmailAndPassword(auth,email,password); } } catch(err){setAuthMessage(authError(err));} finally {btn.disabled=false;} });
+$("googleSignIn").addEventListener("click",async()=>{try{setAuthMessage("Opening Google sign-in…",false);await signInWithPopup(auth,googleProvider);}catch(err){setAuthMessage(authError(err));}});
+$("forgotPassword").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){setAuthMessage("Enter your email address first.");return;}try{await sendPasswordResetEmail(auth,email);setAuthMessage("Password reset email sent. Check your inbox.",false);}catch(err){setAuthMessage(authError(err));}});
+$("signOut").addEventListener("click",async()=>{if(confirm("Sign out of NEXUS AI?")) await signOut(auth);});
+function authError(err){const code=err?.code||"";const map={"auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Use a password with at least 6 characters.","auth/invalid-credential":"Email or password is incorrect.","auth/popup-closed-by-user":"Google sign-in was cancelled.","auth/unauthorized-domain":"Add shashwat0213.github.io to Firebase Authorized domains.","auth/operation-not-allowed":"Enable this sign-in method in Firebase Authentication."};return map[code]||err?.message||"Authentication failed.";}
+
+onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();});
+function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
+async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
+async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
+async function checkBackend(){try{const h=await api("/api/health",{headers:{}});$("status").textContent=h.status==="ok"?"● Backend online · Cloud account connected":"● Backend unavailable";}catch(e){$("status").textContent="● Backend connection issue";toast(e.message);}}
+async function loadModels(){const select=$("model");select.innerHTML="<option value=''>Loading models…</option>";try{const d=await api("/api/models/"+$("provider").value);const list=(d.models||[]).filter(x=>x.id);if(!list.length)throw Error("Provider returned no available models.");select.innerHTML="";list.sort((a,b)=>a.id.localeCompare(b.id)).forEach(item=>{const o=document.createElement("option");o.value=item.id;o.textContent=item.name||item.id;select.append(o);});$("status").textContent=`● Connected · ${list.length} models`;}catch(e){select.innerHTML="<option value=''>Models unavailable</option>";$("status").textContent="● Model service unavailable";toast(e.message);}}
+$("provider").addEventListener("change",loadModels);
+
+function newChat(){if(busy)return;messages=[];currentChatId=makeId();$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
+$("newChat").addEventListener("click",newChat);
+$("clear").addEventListener("click",()=>{if(busy)return;newChat();});
+function addMessage(role,text,meta=""){ $("welcome").hidden=true;const row=document.createElement("div");row.className="message "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="user"?(currentUser?.displayName?.[0]||"Y").toUpperCase():"✦";const bubble=document.createElement("div");bubble.className="bubble";bubble.innerHTML=safeFormat(text);if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;bubble.append(m);}row.append(av,bubble);$("chat").append(row);window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"});return row;}
+function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveCurrentChat().catch(e=>toast("Cloud save failed: "+e.message)),700);}
+async function saveCurrentChat(){if(!currentUser||!currentChatId||!messages.length)return;const first=messages.find(m=>m.role==="user")?.content||"New conversation";const title=first.replace(/\s+/g," ").slice(0,58)||"New conversation";const ref=doc(db,"users",currentUser.uid,"chats",currentChatId);await setDoc(ref,{title,messages:messages.slice(-80),provider:$("provider").value,model:$("model").value,updatedAt:serverTimestamp(),createdAt:serverTimestamp()},{merge:true});await loadHistory(currentChatId);}
+async function loadHistory(activeId=null){if(!currentUser)return;const list=$("historyList");list.innerHTML="<p class='empty-history'>Loading your chats…</p>";try{const q=query(collection(db,"users",currentUser.uid,"chats"),orderBy("updatedAt","desc"),limit(50));const snap=await getDocs(q);list.replaceChildren();if(snap.empty){list.innerHTML="<p class='empty-history'>Your conversations will appear here.</p>";return;}snap.forEach(item=>{const data=item.data();const wrap=document.createElement("div");wrap.className="history-row";const open=document.createElement("button");open.className="history-item"+(item.id===activeId?" active":"");open.textContent=data.title||"New conversation";open.title=data.title||"New conversation";open.addEventListener("click",()=>openChat(item.id));const del=document.createElement("button");del.className="delete-chat";del.type="button";del.textContent="×";del.title="Delete conversation";del.addEventListener("click",async()=>{if(!confirm("Delete this cloud conversation?"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"chats",item.id));if(currentChatId===item.id)newChat();await loadHistory(currentChatId);}catch(e){toast(e.message);}});wrap.append(open,del);list.append(wrap);});}catch(e){list.innerHTML="<p class='empty-history'>Could not load chat history. Check Firestore rules.</p>";toast(e.message);}}
+async function openChat(id){if(busy)return;try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chats",id));if(!snap.exists())throw Error("Conversation not found.");const data=snap.data();currentChatId=id;messages=Array.isArray(data.messages)?data.messages:[];$("provider").value=data.provider||"groq";await loadModels();if(data.model&&[...$("model").options].some(o=>o.value===data.model))$("model").value=data.model;$("chat").replaceChildren();$("welcome").hidden=messages.length>0;messages.forEach(m=>addMessage(m.role,m.content,m.role==="assistant"?`${data.provider||"AI"} · ${data.model||""}`:""));await loadHistory(id);}catch(e){toast(e.message);}}
+async function sendMessage(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}busy=true;$("send").disabled=true;$("prompt").value="";messages.push({role:"user",content:text});addMessage("user",text);const pending=addMessage("assistant","Thinking…");try{const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages:messages.slice(-40)})});pending.remove();messages.push({role:"assistant",content:data.reply});addMessage("assistant",data.reply,$("provider").value+" · "+$("model").value);await saveCurrentChat();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("prompt").focus();}}
+$("composer").addEventListener("submit",sendMessage);
+$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
+document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{$("prompt").value=button.dataset.prompt;$("prompt").focus();}));
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("PWA service worker:",err)));
+setAuthMode("signin");
