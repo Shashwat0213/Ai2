@@ -1,17 +1,413 @@
-// अपना वास्तविक Render Web Service URL यहां डालें (आखिर में / न लगाएं)
-const API_BASE = "https://YOUR-RENDER-SERVICE.onrender.com";
+
+"use strict";
+
+/* ==========================================
+   NEXUS AI — MULTI MODEL WORKSPACE
+   Backend: Render
+========================================== */
+
+// ACTUAL RENDER BACKEND URL
+const API_BASE = "https://nexus-ai-c4e2.onrender.com";
+
+// DOM HELPER
 const $ = id => document.getElementById(id);
-let messages = [], busy = false;
-function toast(s){$("toast").textContent=s;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",4500)}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function format(s){return esc(s).replace(/```([\s\S]*?)```/g,(_,x)=>`<pre><code>${x.trim()}</code></pre>`).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>")}
-function add(role,text,meta=""){ $("welcome").hidden=true;const row=document.createElement("div");row.className="message "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="user"?"Y":"✦";const b=document.createElement("div");b.className="bubble";b.innerHTML=format(text);if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;b.append(m)}row.append(av,b);$("chat").append(row);window.scrollTo(0,document.body.scrollHeight);return row}
-async function api(path,options={}){if(API_BASE.includes("YOUR-RENDER-SERVICE"))throw Error("app.js में अपना Render URL डालें।");const r=await fetch(API_BASE+path,options);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Backend request failed");return d}
-async function models(){const s=$("model");s.innerHTML="<option>Loading…</option>";try{const d=await api("/api/models/"+$("provider").value);s.innerHTML="";(d.models||[]).sort((a,b)=>a.id.localeCompare(b.id)).forEach(m=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.id;s.append(o)});if(!s.value)throw Error("No models returned");$("status").textContent="● Backend connected"}catch(e){s.innerHTML='<option value="">Models unavailable</option>';$("status").textContent="● Backend setup required";toast(e.message)}}
-async function send(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value)return toast("पहले मॉडल चुनें");busy=true;$("send").disabled=true;$("prompt").value="";add("user",text);messages.push({role:"user",content:text});const wait=add("assistant","जवाब तैयार हो रहा है…");try{const d=await api("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages})});wait.remove();add("assistant",d.reply,$("provider").value+" · "+$("model").value);messages.push({role:"assistant",content:d.reply})}catch(err){wait.remove();add("assistant","अनुरोध पूरा नहीं हुआ: "+err.message);messages.pop()}finally{busy=false;$("send").disabled=false;$("prompt").focus()}}
-$("composer").addEventListener("submit",send);$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit()}});$("provider").addEventListener("change",models);
-function clear(){messages=[];$("chat").replaceChildren();$("welcome").hidden=false}
-$("clear").addEventListener("click",clear);$("newChat").addEventListener("click",clear);
-document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>{$("prompt").value=b.dataset.prompt;$("prompt").focus()}));
-api("/api/health").then(()=>$("status").textContent="● Backend online").catch(()=>$("status").textContent="● Backend offline");models();
-if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
+
+// APPLICATION STATE
+let messages = [];
+let busy = false;
+let requestController = null;
+
+// ==========================================
+// NOTIFICATIONS
+// ==========================================
+
+function toast(message) {
+  const element = $("toast");
+
+  if (!element) return;
+
+  element.textContent = message;
+  element.style.display = "block";
+
+  clearTimeout(toast.timer);
+
+  toast.timer = setTimeout(() => {
+    element.style.display = "none";
+  }, 4500);
+}
+
+// ==========================================
+// HTML SECURITY
+// ==========================================
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+// ==========================================
+// MESSAGE FORMATTING
+// ==========================================
+
+function format(value) {
+  let text = esc(value);
+
+  text = text.replace(
+    /```([\s\S]*?)```/g,
+    (_, code) => `<pre><code>${code.trim()}</code></pre>`
+  );
+
+  text = text.replace(
+    /`([^`]+)`/g,
+    "<code>$1</code>"
+  );
+
+  text = text.replace(
+    /\*\*(.*?)\*\*/g,
+    "<strong>$1</strong>"
+  );
+
+  return text.replace(/\n/g, "<br>");
+}
+
+// ==========================================
+// CHAT UI
+// ==========================================
+
+function add(role, text, meta = "") {
+  $("welcome").hidden = true;
+
+  const row = document.createElement("div");
+  row.className = "message " + role;
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = role === "user" ? "Y" : "✦";
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+
+  bubble.innerHTML = format(text);
+
+  if (meta) {
+    const info = document.createElement("div");
+    info.className = "meta";
+    info.textContent = meta;
+    bubble.append(info);
+  }
+
+  row.append(avatar, bubble);
+  $("chat").append(row);
+
+  window.scrollTo({
+    top: document.body.scrollHeight,
+    behavior: "smooth"
+  });
+
+  return row;
+}
+
+// ==========================================
+// BACKEND API
+// ==========================================
+
+async function api(path, options = {}) {
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers: {
+      ...options.headers
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.error || `Backend error: ${response.status}`
+    );
+  }
+
+  return data;
+}
+
+// ==========================================
+// BACKEND HEALTH
+// ==========================================
+
+async function checkBackend() {
+  const status = $("status");
+
+  status.textContent = "Connecting to NEXUS AI...";
+
+  try {
+    await api("/api/health");
+
+    status.textContent = "● Backend online";
+    status.dataset.state = "online";
+
+    return true;
+
+  } catch (error) {
+    status.textContent = "● Backend offline";
+    status.dataset.state = "offline";
+
+    toast(error.message);
+
+    return false;
+  }
+}
+
+// ==========================================
+// AI PROVIDER MODELS
+// ==========================================
+
+async function models() {
+  const provider = $("provider").value;
+  const select = $("model");
+
+  select.innerHTML = '<option value="">Loading models...</option>';
+
+  select.disabled = true;
+
+  try {
+    const data = await api(
+      "/api/models/" + encodeURIComponent(provider)
+    );
+
+    const available = Array.isArray(data.models)
+      ? data.models
+      : [];
+
+    if (!available.length) {
+      throw new Error("No models available for " + provider);
+    }
+
+    select.innerHTML = "";
+
+    available
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .forEach(model => {
+        const option = document.createElement("option");
+
+        option.value = model.id;
+        option.textContent = model.name || model.id;
+
+        select.append(option);
+      });
+
+    select.disabled = false;
+
+    $("status").textContent = "● " + provider + " connected";
+
+  } catch (error) {
+    select.innerHTML =
+      '<option value="">Models unavailable</option>';
+
+    select.disabled = true;
+
+    $("status").textContent = "● Model connection failed";
+
+    toast(error.message);
+  }
+}
+
+// ==========================================
+// SEND MESSAGE
+// ==========================================
+
+async function send(event) {
+  event.preventDefault();
+
+  if (busy) return;
+
+  const input = $("prompt");
+  const text = input.value.trim();
+
+  if (!text) return;
+
+  if (!$("model").value) {
+    toast("Please select an available AI model.");
+    return;
+  }
+
+  busy = true;
+
+  $("send").disabled = true;
+
+  input.value = "";
+
+  add("user", text);
+
+  messages.push({
+    role: "user",
+    content: text
+  });
+
+  const waiting = add(
+    "assistant",
+    "NEXUS AI is thinking..."
+  );
+
+  requestController = new AbortController();
+
+  try {
+    const data = await api("/api/chat", {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json"
+      },
+
+      signal: requestController.signal,
+
+      body: JSON.stringify({
+        provider: $("provider").value,
+        model: $("model").value,
+        messages
+      })
+    });
+
+    if (!data.reply) {
+      throw new Error("Empty response received from AI.");
+    }
+
+    waiting.remove();
+
+    add(
+      "assistant",
+      data.reply,
+      $("provider").value + " · " + $("model").value
+    );
+
+    messages.push({
+      role: "assistant",
+      content: data.reply
+    });
+
+  } catch (error) {
+    waiting.remove();
+
+    if (error.name === "AbortError") {
+      add("assistant", "Request cancelled.");
+    } else {
+      add(
+        "assistant",
+        "Request failed: " + error.message
+      );
+
+      messages.pop();
+
+      toast(error.message);
+    }
+
+  } finally {
+    busy = false;
+
+    $("send").disabled = false;
+
+    requestController = null;
+
+    input.focus();
+  }
+}
+
+// ==========================================
+// NEW CHAT / CLEAR CHAT
+// ==========================================
+
+function clearChat() {
+  if (busy && requestController) {
+    requestController.abort();
+  }
+
+  messages = [];
+  busy = false;
+
+  $("chat").replaceChildren();
+
+  $("welcome").hidden = false;
+
+  $("send").disabled = false;
+
+  $("prompt").value = "";
+}
+
+// ==========================================
+// PROVIDER SWITCHING
+// ==========================================
+
+$("provider").addEventListener("change", async () => {
+  await models();
+});
+
+// ==========================================
+// CHAT FORM
+// ==========================================
+
+$("composer").addEventListener("submit", send);
+
+// ENTER TO SEND
+$("prompt").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+});
+
+// ==========================================
+// BUTTON EVENTS
+// ==========================================
+
+$("clear").addEventListener("click", clearChat);
+
+$("newChat").addEventListener("click", clearChat);
+
+// ==========================================
+// SUGGESTED PROMPTS
+// ==========================================
+
+document.querySelectorAll("[data-prompt]").forEach(button => {
+  button.addEventListener("click", () => {
+    $("prompt").value = button.dataset.prompt;
+    $("prompt").focus();
+  });
+});
+
+// ==========================================
+// SERVICE WORKER / PWA
+// ==========================================
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    try {
+      await navigator.serviceWorker.register("./sw.js");
+
+      console.log("NEXUS AI PWA service worker registered.");
+
+    } catch (error) {
+      console.error("PWA registration failed:", error);
+    }
+  });
+}
+
+// ==========================================
+// APPLICATION INITIALIZATION
+// ==========================================
+
+async function initialize() {
+  $("status").textContent = "Initializing NEXUS AI...";
+
+  await checkBackend();
+
+  await models();
+
+  console.log("NEXUS AI initialized.");
+}
+
+// START APPLICATION
+initialize();
