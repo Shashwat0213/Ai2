@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080d19"><meta name="description" content="NEXUS AI multi-model workspace with secure cloud chat history">
-<title>NEXUS AI — Intelligence Workspace</title>
+<meta name="theme-color" content="#080d19"><meta name="description" content="NEXUS AI multi-model workspace with voice and secure Google Workspace tools">
+<title>NEXUS AI — Intelligence Workspace v2.2</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -49,6 +49,38 @@
       </div>
     </header>
     <section class="content">
+      <section class="workspace-panel" aria-labelledby="workspaceTitle">
+        <div class="workspace-heading"><div><span class="workspace-kicker">CONNECTED SERVICES</span><h2 id="workspaceTitle">Google Workspace</h2><p>Connect Gmail, Calendar and Drive with read-only access.</p></div><span id="workspaceBadge" class="workspace-badge">Not connected</span></div>
+        <div class="workspace-actions"><button id="googleConnect" class="workspace-connect" type="button">Connect Google account</button><button id="googleDisconnect" class="workspace-disconnect" type="button" hidden>Disconnect</button><span id="workspaceStatus" role="status">Your Google account is not connected.</span></div>
+        <small class="workspace-note">This phase only requests permission to read. Sending emails, changing calendar events, and modifying or deleting Drive files are not enabled.</small>
+      </section>
+      <section class="workspace-tools" aria-labelledby="workspaceToolsTitle">
+        <div class="tool-heading"><div><span class="workspace-kicker">READ-ONLY TOOL GATEWAY</span><h2 id="workspaceToolsTitle">Workspace tools</h2><p>Search your connected Google services. NEXUS cannot send, edit, or delete anything.</p></div><button id="refreshWorkspaceTools" class="tool-secondary" type="button">Refresh tools</button></div>
+        <div class="permission-grid">
+          <label><input id="permGmail" type="checkbox" checked> Gmail read access</label>
+          <label><input id="permCalendar" type="checkbox" checked> Calendar read access</label>
+          <label><input id="permDrive" type="checkbox" checked> Drive read access</label>
+          <button id="saveWorkspacePermissions" class="tool-secondary" type="button">Save permissions</button>
+        </div>
+        <div class="tool-tabs">
+          <button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button>
+          <button class="tool-tab" data-tool-tab="calendar" type="button">Calendar</button>
+          <button class="tool-tab" data-tool-tab="drive" type="button">Drive</button>
+        </div>
+        <div class="tool-pane" data-tool-pane="gmail">
+          <form id="gmailSearchForm" class="tool-form"><input id="gmailQuery" placeholder="Search Gmail (e.g. from:someone subject:invoice)" maxlength="200" required><button type="submit">Search email</button></form>
+          <div id="gmailResults" class="tool-results" aria-live="polite">Connect Google to search Gmail.</div>
+        </div>
+        <div class="tool-pane" data-tool-pane="calendar" hidden>
+          <div class="tool-form"><label for="calendarDays">Upcoming days</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div>
+          <div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div>
+        </div>
+        <div class="tool-pane" data-tool-pane="drive" hidden>
+          <form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive by file name" maxlength="200" required><button type="submit">Search Drive</button></form>
+          <div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div>
+        </div>
+        <p class="tool-safety">Permission model: read-only by default. Write tools are not registered or executable. If write features are added later, each action must require a separate confirmation.</p>
+      </section>
       <div id="welcome" class="welcome"><div class="orb">✦</div><h1>Think beyond.<br><span>Create without limits.</span></h1><p>One workspace for Groq, OpenRouter and Gemini.</p>
         <div class="ideas">
           <button data-prompt="Explain a difficult topic in simple steps.">✧ Explain something</button>
@@ -66,6 +98,7 @@
     <small>Enter to send · Shift+Enter for new line</small>
     <button id="send" type="submit">Send ↑</button>
   </div>
+  <div class="workspace-chat-access"><label><input id="allowWorkspaceForReply" type="checkbox"> Allow read-only Google Workspace tools for this reply</label><small>When enabled, relevant email/event/file content may be sent to the selected AI provider to answer your question.</small></div>
   <div class="voice-controls" aria-label="Voice assistant controls">
     <button id="voiceListen" class="voice-button" type="button" aria-pressed="false">🎙 Start listening</button>
     <select id="voiceLanguage" aria-label="Voice language">
