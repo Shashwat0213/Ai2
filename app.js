@@ -160,13 +160,140 @@ $("voiceLanguage").addEventListener("change", () => {
   $("voiceStatus").textContent = "Voice language: " + $("voiceLanguage").selectedOptions[0].textContent;
 });
 
-onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();});
+onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();await refreshWorkspaceTools();handleWorkspaceRedirect();});
 function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
 async function checkBackend(){try{const h=await api("/api/health",{headers:{}});$("status").textContent=h.status==="ok"?"● Backend online · Cloud account connected":"● Backend unavailable";}catch(e){$("status").textContent="● Backend connection issue";toast(e.message);}}
 async function loadModels(){const select=$("model");select.innerHTML="<option value=''>Loading models…</option>";try{const d=await api("/api/models/"+$("provider").value);const list=(d.models||[]).filter(x=>x.id);if(!list.length)throw Error("Provider returned no available models.");select.innerHTML="";list.sort((a,b)=>a.id.localeCompare(b.id)).forEach(item=>{const o=document.createElement("option");o.value=item.id;o.textContent=item.name||item.id;select.append(o);});$("status").textContent=`● Connected · ${list.length} models`;}catch(e){select.innerHTML="<option value=''>Models unavailable</option>";$("status").textContent="● Model service unavailable";toast(e.message);}}
 $("provider").addEventListener("change",loadModels);
+
+// Google Workspace OAuth connection controls. OAuth tokens never enter the browser.
+async function loadGoogleWorkspaceStatus() {
+  try {
+    const status = await api("/api/google/status");
+    const connected = !!status.connected;
+    $("workspaceBadge").textContent = connected ? "Connected" : "Not connected";
+    $("workspaceBadge").classList.toggle("connected", connected);
+    $("workspaceStatus").textContent = connected
+      ? "Google account connected. Read-only access is active."
+      : "Your Google account is not connected.";
+    $("googleConnect").hidden = connected;
+    $("googleDisconnect").hidden = !connected;
+  } catch (error) {
+    $("workspaceStatus").textContent = "Could not check Google connection. " + error.message;
+  }
+}
+function handleWorkspaceRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("workspace");
+  if (!result) return;
+  if (result === "connected") toast("Google Workspace connected with read-only access.");
+  else if (result === "error") toast("Google connection was not completed. Check OAuth setup and try again.");
+  params.delete("workspace");
+  const query = params.toString();
+  history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+  loadGoogleWorkspaceStatus();
+  refreshWorkspaceTools();
+}
+$("googleConnect").addEventListener("click", async () => {
+  const button = $("googleConnect");
+  button.disabled = true;
+  button.textContent = "Connecting…";
+  try {
+    const result = await api("/api/google/oauth/start", { method: "POST", body: "{}" });
+    if (!result.url || !result.url.startsWith("https://accounts.google.com/")) throw Error("Google returned an invalid authorization URL.");
+    window.location.assign(result.url);
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+    button.textContent = "Connect Google account";
+  }
+});
+$("googleDisconnect").addEventListener("click", async () => {
+  if (!confirm("Disconnect Google Workspace from NEXUS AI?")) return;
+  const button = $("googleDisconnect");
+  button.disabled = true;
+  try {
+    await api("/api/google/disconnect", { method: "DELETE" });
+    toast("Google Workspace disconnected.");
+    await loadGoogleWorkspaceStatus();
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; }
+});
+
+// Workspace tool discovery, permission toggles, and safe read-only execution.
+function renderToolCards(container, items, kind) {
+  container.replaceChildren();
+  if (!items?.length) { container.textContent = "No results found."; return; }
+  for (const item of items) {
+    const card = document.createElement("article"); card.className = "tool-result-card";
+    const title = document.createElement("b");
+    title.textContent = item.subject || item.summary || item.name || "Workspace item";
+    card.append(title);
+    const lines = kind === "gmail"
+      ? [`From: ${item.from || "Unknown"}`, `Date: ${item.date || ""}`, item.snippet || "", `Message ID: ${item.id || ""}`]
+      : kind === "calendar"
+        ? [`Start: ${item.start || ""}`, `End: ${item.end || ""}`, item.location || "", item.description || ""]
+        : [`Type: ${item.mimeType || "File"}`, `Modified: ${item.modifiedTime || ""}`, `File ID: ${item.id || ""}`];
+    for (const line of lines.filter(Boolean)) { const p = document.createElement("p"); p.textContent = line; card.append(p); }
+    if (kind === "gmail" && item.id) { const btn = document.createElement("button"); btn.type = "button"; btn.className = "tool-inline-button"; btn.textContent = "Read message"; btn.addEventListener("click", () => readGmailMessage(item.id)); card.append(btn); }
+    if (kind === "drive" && item.id && (item.mimeType === "application/vnd.google-apps.document" || item.mimeType === "text/plain")) { const btn = document.createElement("button"); btn.type = "button"; btn.className = "tool-inline-button"; btn.textContent = "Preview text"; btn.addEventListener("click", () => previewDriveFile(item.id)); card.append(btn); }
+    container.append(card);
+  }
+}
+async function runWorkspaceTool(tool, args, target, kind) {
+  if (!currentUser) { toast("Sign in to use Workspace tools."); return; }
+  target.textContent = "Working…";
+  try {
+    const response = await api("/api/workspace/execute", { method: "POST", body: JSON.stringify({ tool, arguments: args }) });
+    const result = response.result || {};
+    if (kind === "gmail") renderToolCards(target, result.messages || [], "gmail");
+    else if (kind === "calendar") renderToolCards(target, result.events || [], "calendar");
+    else if (kind === "drive") renderToolCards(target, result.files || [], "drive");
+    if (kind === "message") {
+      target.replaceChildren();
+      const heading = document.createElement("b"); heading.textContent = result.subject || result.file?.name || "Preview"; target.append(heading);
+      const meta = document.createElement("p"); meta.textContent = [result.from, result.date].filter(Boolean).join(" · "); target.append(meta);
+      const body = document.createElement("pre"); body.textContent = result.text || result.snippet || "No plain-text content available."; target.append(body);
+    }
+  } catch (error) { target.textContent = "Error: " + error.message; toast(error.message); }
+}
+function readGmailMessage(messageId) { runWorkspaceTool("gmail.get", { messageId }, $("gmailResults"), "message"); }
+function previewDriveFile(fileId) { runWorkspaceTool("drive.preview", { fileId }, $("driveResults"), "message"); }
+async function refreshWorkspaceTools() {
+  try {
+    const [discovery, permissions] = await Promise.all([api("/api/workspace/tools"), api("/api/google/permissions")]);
+    const services = permissions.services || {};
+    $("permGmail").checked = services.gmail !== false;
+    $("permCalendar").checked = services.calendar !== false;
+    $("permDrive").checked = services.drive !== false;
+    const ready = discovery.connected;
+    ["gmail","calendar","drive"].forEach(service => {
+      const enabled = ready && services[service] !== false;
+      const box = $(service === "gmail" ? "permGmail" : service === "calendar" ? "permCalendar" : "permDrive");
+      box.disabled = !ready;
+      document.querySelectorAll(`[data-tool-tab="${service}"]`).forEach(button => button.disabled = !enabled);
+    });
+    $("allowWorkspaceForReply").disabled = !ready || !Object.values(services).some(Boolean);
+    if (!ready) ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Connect your Google account first.");
+  } catch (error) { ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Workspace tools unavailable: " + error.message); }
+}
+document.querySelectorAll("[data-tool-tab]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-tool-tab]").forEach(x => x.classList.toggle("active", x === button));
+  document.querySelectorAll("[data-tool-pane]").forEach(x => x.hidden = x.dataset.toolPane !== button.dataset.toolTab);
+}));
+$("gmailSearchForm").addEventListener("submit", event => { event.preventDefault(); runWorkspaceTool("gmail.search", { query: $("gmailQuery").value.trim(), maxResults: 8 }, $("gmailResults"), "gmail"); });
+$("loadCalendar").addEventListener("click", () => runWorkspaceTool("calendar.list", { days: Number($("calendarDays").value), maxResults: 20 }, $("calendarResults"), "calendar"));
+$("driveSearchForm").addEventListener("submit", event => { event.preventDefault(); runWorkspaceTool("drive.search", { query: $("driveQuery").value.trim(), maxResults: 12 }, $("driveResults"), "drive"); });
+$("saveWorkspacePermissions").addEventListener("click", async () => {
+  const button = $("saveWorkspacePermissions"); button.disabled = true;
+  try {
+    await api("/api/google/permissions", { method: "PUT", body: JSON.stringify({ services: { gmail: $("permGmail").checked, calendar: $("permCalendar").checked, drive: $("permDrive").checked } }) });
+    toast("Workspace permissions saved."); await refreshWorkspaceTools();
+  } catch (error) { toast(error.message); } finally { button.disabled = false; }
+});
+$("refreshWorkspaceTools").addEventListener("click", refreshWorkspaceTools);
 
 function newChat(){if(busy)return;messages=[];currentChatId=makeId();$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
 $("newChat").addEventListener("click",newChat);
@@ -176,7 +303,7 @@ function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveCur
 async function saveCurrentChat(){if(!currentUser||!currentChatId||!messages.length)return;const first=messages.find(m=>m.role==="user")?.content||"New conversation";const title=first.replace(/\s+/g," ").slice(0,58)||"New conversation";const ref=doc(db,"users",currentUser.uid,"chats",currentChatId);await setDoc(ref,{title,messages:messages.slice(-80),provider:$("provider").value,model:$("model").value,updatedAt:serverTimestamp(),createdAt:serverTimestamp()},{merge:true});await loadHistory(currentChatId);}
 async function loadHistory(activeId=null){if(!currentUser)return;const list=$("historyList");list.innerHTML="<p class='empty-history'>Loading your chats…</p>";try{const q=query(collection(db,"users",currentUser.uid,"chats"),orderBy("updatedAt","desc"),limit(50));const snap=await getDocs(q);list.replaceChildren();if(snap.empty){list.innerHTML="<p class='empty-history'>Your conversations will appear here.</p>";return;}snap.forEach(item=>{const data=item.data();const wrap=document.createElement("div");wrap.className="history-row";const open=document.createElement("button");open.className="history-item"+(item.id===activeId?" active":"");open.textContent=data.title||"New conversation";open.title=data.title||"New conversation";open.addEventListener("click",()=>openChat(item.id));const del=document.createElement("button");del.className="delete-chat";del.type="button";del.textContent="×";del.title="Delete conversation";del.addEventListener("click",async()=>{if(!confirm("Delete this cloud conversation?"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"chats",item.id));if(currentChatId===item.id)newChat();await loadHistory(currentChatId);}catch(e){toast(e.message);}});wrap.append(open,del);list.append(wrap);});}catch(e){list.innerHTML="<p class='empty-history'>Could not load chat history. Check Firestore rules.</p>";toast(e.message);}}
 async function openChat(id){if(busy)return;try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chats",id));if(!snap.exists())throw Error("Conversation not found.");const data=snap.data();currentChatId=id;messages=Array.isArray(data.messages)?data.messages:[];$("provider").value=data.provider||"groq";await loadModels();if(data.model&&[...$("model").options].some(o=>o.value===data.model))$("model").value=data.model;$("chat").replaceChildren();$("welcome").hidden=messages.length>0;messages.forEach(m=>addMessage(m.role,m.content,m.role==="assistant"?`${data.provider||"AI"} · ${data.model||""}`:""));await loadHistory(id);}catch(e){toast(e.message);}}
-async function sendMessage(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}busy=true;$("send").disabled=true;$("prompt").value="";messages.push({role:"user",content:text});addMessage("user",text);const pending=addMessage("assistant","Thinking…");try{const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages:messages.slice(-40)})});pending.remove();messages.push({role:"assistant",content:data.reply});addMessage("assistant",data.reply,$("provider").value+" · "+$("model").value);speakReply(data.reply);await saveCurrentChat();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("prompt").focus();}}
+async function sendMessage(e){e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}busy=true;$("send").disabled=true;$("prompt").value="";messages.push({role:"user",content:text});addMessage("user",text);const pending=addMessage("assistant","Thinking…");try{const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider:$("provider").value,model:$("model").value,messages:messages.slice(-40),workspaceToolsEnabled:$("allowWorkspaceForReply").checked})});pending.remove();messages.push({role:"assistant",content:data.reply});const toolMeta=(data.toolsUsed||[]).length?" · Workspace: "+[...new Set(data.toolsUsed)].join(", "):"";addMessage("assistant",data.reply,$("provider").value+" · "+$("model").value+toolMeta);speakReply(data.reply);await saveCurrentChat();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("allowWorkspaceForReply").checked=false;$("prompt").focus();}}
 $("composer").addEventListener("submit",sendMessage);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
 document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{$("prompt").value=button.dataset.prompt;$("prompt").focus();}));
