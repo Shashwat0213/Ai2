@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080d19"><meta name="description" content="NEXUS AI multi-model workspace with voice and secure Google Workspace tools">
-<title>NEXUS AI — Intelligence Workspace v2.2</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=3">
+<meta name="theme-color" content="#070b18"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
+<title>NEXUS AI — Personal AI Assistant</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
   <div class="auth-card">
-    <div class="brand auth-brand"><b>N</b><span>NEXUS AI<small>INTELLIGENCE WORKSPACE</small></span></div>
+    <div class="brand auth-brand"><b>N</b><span>NEXUS AI<small>YOUR PERSONAL AI ASSISTANT</small></span></div>
     <div class="auth-heading"><h1 id="authTitle">Welcome back</h1><p id="authSubtitle">Sign in to continue to your AI workspace.</p></div>
     <form id="authForm">
       <label id="nameLabel" class="form-label" hidden>Full name</label><input id="displayName" autocomplete="name" placeholder="Your name" hidden>
@@ -21,103 +21,89 @@
     <div class="auth-divider"><span>OR</span></div>
     <button id="googleSignIn" class="google-button" type="button"><span class="google-g">G</span> Continue with Google</button>
     <p class="auth-switch"><span id="switchText">New to NEXUS AI?</span> <button id="switchAuth" class="text-button inline" type="button">Create account</button></p>
-    <p id="authMessage" class="auth-message" role="status"></p>
-    <p class="privacy-note">Your account and cloud history are private to you.</p>
+    <p id="authMessage" class="auth-message" role="status"></p><p class="privacy-note">Your account and cloud history are private to you.</p>
   </div>
 </section>
-<div id="appScreen" class="layout" hidden>
-  <aside class="sidebar">
-    <div class="brand"><b>N</b><span>NEXUS AI<small>INTELLIGENCE WORKSPACE</small></span></div>
-    <button id="newChat" class="new-chat">＋ New conversation</button>
-    <div class="side-label">YOUR HISTORY</div>
-    <div id="historyList" class="history-list"><p class="empty-history">Your conversations will appear here.</p></div>
-    <div class="secure">● Secure cloud sync<br><small>Only you can access your chats.</small></div>
-    <div class="profile-card">
-      <img id="profilePhoto" class="profile-photo" alt="Profile picture" hidden>
-      <div id="profileFallback" class="profile-fallback">N</div>
-      <div class="profile-info"><b id="profileName">NEXUS User</b><small id="profileEmail"></small></div>
-      <button id="signOut" class="signout" type="button" title="Sign out">↪</button>
-    </div>
-  </aside>
-  <main class="main-area">
-    <header class="topbar">
-      <div class="topbar-title"><b id="pageTitle">AI Chat</b><small id="status">Connecting to backend…</small></div>
-      <nav class="main-nav" aria-label="Main navigation"><button class="nav-item active" data-page="chat" type="button">✦ <span>Chat</span></button><button class="nav-item" data-page="connections" type="button">⌘ <span>Connections</span><i id="navConnectionDot" hidden></i></button></nav>
-      <div class="controls">
-        <select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select>
-        <select id="model" aria-label="AI model"><option value="">Loading models…</option></select>
-        <button id="clear" class="icon-button" type="button" title="Clear current conversation">↺</button>
-      </div>
-    </header>
-    <section class="content">
-      <section id="chatPage" class="page-view active" data-page-view="chat">
-      <div id="welcome" class="welcome"><div class="orb">✦</div><h1>Think beyond.<br><span>Create without limits.</span></h1><p>One workspace for Groq, OpenRouter and Gemini.</p>
-        <div class="ideas">
-          <button data-prompt="Explain a difficult topic in simple steps.">✧ Explain something</button>
-          <button data-prompt="Help me build a modern website with HTML, CSS and JavaScript.">⌘ Build a website</button>
-          <button data-prompt="Give me five creative project ideas.">◇ Brainstorm ideas</button>
-          <button data-prompt="Review this code and suggest improvements:">⌁ Improve my code</button>
+<div id="appScreen" class="app-shell" hidden>
+  <header class="app-header">
+    <div class="brand"><b>N</b><span>NEXUS AI<small>PERSONAL AI ASSISTANT</small></span></div>
+    <div class="header-status"><i></i><span id="status">Connecting…</span></div>
+    <button id="newChat" class="header-new" type="button" aria-label="New chat">＋ <span>New chat</span></button><button id="clear" type="button" hidden>Clear chat</button>
+  </header>
+  <main class="app-main">
+    <section id="chatPage" class="page-view active" data-page-view="chat">
+      <div class="chat-welcome" id="welcome">
+        <div class="welcome-art"><span>N</span><i></i></div>
+        <p class="eyebrow">YOUR AI WORKSPACE</p><h1>Hello, <span id="welcomeName">there</span> <span class="wave">👋</span></h1>
+        <p class="welcome-sub">What would you like to explore today?</p>
+        <div class="quick-actions">
+          <button data-prompt="Search the web and summarize the latest information about ">⌕ <span>Search web</span></button>
+          <button data-prompt="Help me draft an email about ">✉ <span>Write email</span></button>
+          <button data-prompt="Help me plan and organize this task: ">✓ <span>Plan a task</span></button>
+          <button data-prompt="Explain this topic in simple steps: ">✧ <span>Explain topic</span></button>
         </div>
       </div>
-      <div id="chat" aria-live="polite"></div>
+      <div id="chat" class="chat-thread" aria-live="polite"></div>
+    </section>
+
+    <section id="connectionsPage" class="page-view" data-page-view="connections" hidden>
+      <div class="screen-heading"><p class="eyebrow">YOUR DIGITAL WORKSPACE</p><h1>Connections</h1><p>Connect your apps and choose what NEXUS can access.</p></div>
+      <section class="google-account-card">
+        <div class="google-account-top"><div class="google-mark">G</div><div class="google-account-copy"><b>Google account</b><small id="workspaceStatus">Your Google account is not connected.</small></div><span id="workspaceBadge" class="connection-badge">Not connected</span></div>
+        <div class="google-account-actions"><button id="googleConnect" class="primary" type="button">Connect Google account</button><button id="googleDisconnect" class="secondary" type="button" hidden>Disconnect</button></div>
+        <p class="security-note">Read-only access. NEXUS cannot send emails or modify your files and events.</p>
       </section>
-      <section id="connectionsPage" class="page-view" data-page-view="connections" hidden>
-        <div class="page-intro"><span class="workspace-kicker">YOUR CONNECTED APPS</span><h1>Connections</h1><p>Manage the apps NEXUS can access. Permissions stay read-only.</p></div>
-      <section class="workspace-panel" aria-labelledby="workspaceTitle">
-        <div class="workspace-heading"><div><span class="workspace-kicker">CONNECTED SERVICES</span><h2 id="workspaceTitle">Google Workspace</h2><p>Connect Gmail, Calendar and Drive with read-only access.</p></div><span id="workspaceBadge" class="workspace-badge">Not connected</span></div>
-        <div class="workspace-actions"><button id="googleConnect" class="workspace-connect" type="button">Connect Google account</button><button id="googleDisconnect" class="workspace-disconnect" type="button" hidden>Disconnect</button><span id="workspaceStatus" role="status">Your Google account is not connected.</span></div>
-        <small class="workspace-note">This phase only requests permission to read. Sending emails, changing calendar events, and modifying or deleting Drive files are not enabled.</small>
+      <div class="section-heading"><div><h2>Google services</h2><p>Turn access on or off anytime.</p></div><span class="section-count">03 SERVICES</span></div>
+      <section class="service-list">
+        <label class="service-row"><span class="service-logo gmail-logo">M</span><span class="service-info"><b>Gmail</b><small>Search and read messages</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
+        <label class="service-row"><span class="service-logo calendar-logo">31</span><span class="service-info"><b>Google Calendar</b><small>View upcoming events</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
+        <label class="service-row"><span class="service-logo drive-logo">▲</span><span class="service-info"><b>Google Drive</b><small>Search and preview files</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
       </section>
-      <section class="workspace-tools" aria-labelledby="workspaceToolsTitle">
-        <div class="tool-heading"><div><span class="workspace-kicker">READ-ONLY TOOL GATEWAY</span><h2 id="workspaceToolsTitle">Workspace tools</h2><p>Search your connected Google services. NEXUS cannot send, edit, or delete anything.</p></div><button id="refreshWorkspaceTools" class="tool-secondary" type="button">Refresh tools</button></div>
-        <div class="permission-grid">
-          <label class="permission-row"><span class="service-icon gmail-icon">G</span><span class="permission-copy"><b>Gmail</b><small>Search and read messages</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
-          <label class="permission-row"><span class="service-icon calendar-icon">31</span><span class="permission-copy"><b>Calendar</b><small>View upcoming events</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
-          <label class="permission-row"><span class="service-icon drive-icon">△</span><span class="permission-copy"><b>Google Drive</b><small>Search and preview files</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
-          <button id="saveWorkspacePermissions" class="tool-secondary" type="button">Save changes</button>
-        </div>
-        <div class="tool-tabs">
-          <button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button>
-          <button class="tool-tab" data-tool-tab="calendar" type="button">Calendar</button>
-          <button class="tool-tab" data-tool-tab="drive" type="button">Drive</button>
-        </div>
-        <div class="tool-pane" data-tool-pane="gmail">
-          <form id="gmailSearchForm" class="tool-form"><input id="gmailQuery" placeholder="Search Gmail (e.g. from:someone subject:invoice)" maxlength="200" required><button type="submit">Search email</button></form>
-          <div id="gmailResults" class="tool-results" aria-live="polite">Connect Google to search Gmail.</div>
-        </div>
-        <div class="tool-pane" data-tool-pane="calendar" hidden>
-          <div class="tool-form"><label for="calendarDays">Upcoming days</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div>
-          <div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div>
-        </div>
-        <div class="tool-pane" data-tool-pane="drive" hidden>
-          <form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive by file name" maxlength="200" required><button type="submit">Search Drive</button></form>
-          <div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div>
-        </div>
-        <p class="tool-safety">Permission model: read-only by default. Write tools are not registered or executable. If write features are added later, each action must require a separate confirmation.</p>
-      </section>
+      <div class="section-heading tools-section-heading"><div><h2>Workspace tools</h2><p>Use connected services inside NEXUS.</p></div><button id="refreshWorkspaceTools" class="small-action" type="button">↻ Refresh</button></div>
+      <section class="workspace-tools">
+        <button id="saveWorkspacePermissions" type="button" hidden>Save permissions</button>
+        <div class="tool-tabs"><button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button><button class="tool-tab" data-tool-tab="calendar" type="button">Calendar</button><button class="tool-tab" data-tool-tab="drive" type="button">Drive</button></div>
+        <div class="tool-pane" data-tool-pane="gmail"><form id="gmailSearchForm" class="tool-form"><input id="gmailQuery" placeholder="Search Gmail" maxlength="200" required><button type="submit">Search</button></form><div id="gmailResults" class="tool-results" aria-live="polite">Connect Google to search Gmail.</div></div>
+        <div class="tool-pane" data-tool-pane="calendar" hidden><div class="tool-form"><label for="calendarDays">Upcoming</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div><div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div></div>
+        <div class="tool-pane" data-tool-pane="drive" hidden><form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive files" maxlength="200" required><button type="submit">Search</button></form><div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div></div>
+        <p class="tool-safety">Your service permissions are private to your account. Write actions are not enabled.</p>
       </section>
     </section>
+
+    <section id="voicePage" class="page-view" data-page-view="voice" hidden>
+      <div class="screen-heading"><p class="eyebrow">HANDS-FREE ASSISTANT</p><h1>Voice Assistant</h1><p>Talk naturally with NEXUS AI.</p></div>
+      <div class="voice-card">
+        <div class="voice-orb-wrap"><div class="voice-orb"><span>🎙</span></div></div>
+        <p class="voice-prompt">Tap to speak</p><p class="voice-subtitle">Say “Hey NEXUS” or start a voice message.</p>
+        <button id="voiceListen" class="voice-main-button" type="button" aria-pressed="false">🎙 Start listening</button>
+        <span id="voiceStatus" class="voice-status" role="status" aria-live="polite">Voice is off until you start it.</span>
+        <div class="voice-settings"><label for="voiceLanguage">Voice language</label><select id="voiceLanguage" aria-label="Voice language"><option value="hi-IN">हिन्दी</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option></select></div>
+        <button id="voiceOutput" class="voice-output-button" type="button" aria-pressed="false">🔇 Voice replies off</button>
+      </div>
+    </section>
+
+    <section id="morePage" class="page-view" data-page-view="more" hidden>
+      <div class="screen-heading"><p class="eyebrow">PERSONALIZE YOUR SPACE</p><h1>More</h1><p>Account, preferences and AI configuration.</p></div>
+      <section class="account-card"><img id="profilePhoto" class="profile-photo" alt="Profile picture" hidden><div id="profileFallback" class="profile-fallback">N</div><div class="account-info"><b id="profileName">NEXUS User</b><small id="profileEmail"></small><span class="online-state"><i></i> Online</span></div><button id="signOut" class="signout" type="button">Sign out</button></section>
+      <section class="settings-card"><div class="settings-title"><span>⚙</span><div><b>AI configuration</b><small>Choose your default AI model</small></div></div><label class="setting-field">AI provider<select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="setting-field">Default model<select id="model" aria-label="AI model"><option value="">Loading models…</option></select></label></section>
+      <section class="settings-card"><div class="settings-title"><span>☼</span><div><b>App preferences</b><small>Personalize your NEXUS experience</small></div></div><div class="preference-row"><span><b>Theme</b><small>Dark mode</small></span><span class="preference-value">Active</span></div><div class="preference-row"><span><b>Notifications</b><small>Browser notifications</small></span><span class="preference-value">Device settings</span></div></section>
+      <section class="settings-card history-card"><div class="settings-title"><span>◷</span><div><b>Chat history</b><small>Your recent conversations</small></div></div><div id="historyList" class="history-list"><p class="empty-history">Your conversations will appear here.</p></div></section>
+      <p class="about-line">NEXUS AI <span>•</span> Personal AI Assistant</p>
+    </section>
   </main>
-</div>
-<div id="composerWrap" class="composer-wrap" hidden>
-  <form id="composer"><textarea id="prompt" rows="2" maxlength="12000" placeholder="Message NEXUS AI…"></textarea><div class="composer-actions">
-    <small>Enter to send · Shift+Enter for new line</small>
-    <button id="send" type="submit">Send ↑</button>
-  </div>
-  <div class="workspace-chat-access"><label><input id="allowWorkspaceForReply" type="checkbox"> Allow read-only Google Workspace tools for this reply</label><small>When enabled, relevant email/event/file content may be sent to the selected AI provider to answer your question.</small></div>
-  <div class="voice-controls" aria-label="Voice assistant controls">
-    <button id="voiceListen" class="voice-button" type="button" aria-pressed="false">🎙 Start listening</button>
-    <select id="voiceLanguage" aria-label="Voice language">
-      <option value="hi-IN">हिन्दी</option>
-      <option value="en-IN">English (India)</option>
-      <option value="en-US">English (US)</option>
-    </select>
-    <button id="voiceOutput" class="voice-button" type="button" aria-pressed="false">🔇 Voice replies off</button>
-    <span id="voiceStatus" role="status" aria-live="polite">Voice is off until you start it.</span>
-  </div></form>
-  <p class="footnote">AI can make mistakes. Check important information.</p>
+
+  <div id="composerWrap" class="composer-wrap" hidden><form id="composer" class="composer">
+    <div class="workspace-chat-access"><label><input id="allowWorkspaceForReply" type="checkbox"> <span>Allow Google Workspace tools for this reply</span></label><small>Relevant email, event or file content may be shared with your selected AI provider.</small></div>
+    <div class="composer-input-row"><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="send" type="submit" aria-label="Send message">➤</button></div>
+    <div class="composer-foot"><small>AI can make mistakes. Check important information.</small><span>Shift + Enter for new line</span></div>
+  </form></div>
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button class="nav-item active" data-page="chat" type="button"><span>⌂</span><small>Chat</small></button>
+    <button class="nav-item" data-page="connections" type="button"><span>⌁</span><small>Connections</small><i id="navConnectionDot" hidden></i></button>
+    <button class="nav-item" data-page="voice" type="button"><span>♬</span><small>Voice</small></button>
+    <button class="nav-item" data-page="more" type="button"><span>▦</span><small>More</small></button>
+  </nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=3"></script>
+<script type="module" src="./app.js?v=5"></script>
 </body></html>
- 
