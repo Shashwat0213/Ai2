@@ -39,12 +39,18 @@ function authError(err){const code=err?.code||"";const map={"auth/email-already-
 
 // Primary navigation keeps the chat canvas uncluttered and moves integrations to their own screen.
 function setPage(page) {
+  const validPages = new Set(["chat", "connections", "voice", "more"]);
+  if (!validPages.has(page)) page = "chat";
   const isChat = page === "chat";
   document.querySelectorAll("[data-page]").forEach(button => button.classList.toggle("active", button.dataset.page === page));
-  document.querySelectorAll("[data-page-view]").forEach(section => { section.hidden = section.dataset.pageView !== page; section.classList.toggle("active", section.dataset.pageView === page); });
-  $("pageTitle").textContent = isChat ? "AI Chat" : "Connections";
+  document.querySelectorAll("[data-page-view]").forEach(section => {
+    const active = section.dataset.pageView === page;
+    section.hidden = !active;
+    section.classList.toggle("active", active);
+  });
   $("composerWrap").hidden = !isChat || !currentUser;
-  if (!isChat) stopListening(false);
+  if (page !== "voice") stopListening(false);
+  if (page === "chat") setTimeout(() => $("prompt")?.focus({ preventScroll: true }), 80);
 }
 document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
 
@@ -108,6 +114,7 @@ function startListening() {
       $("prompt").value = text;
       $("voiceStatus").textContent = "Sending your voice message…";
       window.setTimeout(() => {
+        setPage("chat");
         if (!busy) $("composer").requestSubmit();
       }, 0);
     }
@@ -173,7 +180,7 @@ $("voiceLanguage").addEventListener("change", () => {
 });
 
 onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);setPage("chat");await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();await refreshWorkspaceTools();handleWorkspaceRedirect();});
-function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
+function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("welcomeName").textContent=name.split(/\s+/)[0];$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
 async function checkBackend(){try{const h=await api("/api/health",{headers:{}});$("status").textContent=h.status==="ok"?"● Backend online · Cloud account connected":"● Backend unavailable";}catch(e){$("status").textContent="● Backend connection issue";toast(e.message);}}
