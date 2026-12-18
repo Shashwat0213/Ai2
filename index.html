@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070b18"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
 <title>NEXUS AI — Personal AI Assistant</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=5">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -28,7 +28,7 @@
   <header class="app-header">
     <div class="brand"><b>N</b><span>NEXUS AI<small>PERSONAL AI ASSISTANT</small></span></div>
     <div class="header-status"><i></i><span id="status">Connecting…</span></div>
-    <button id="newChat" class="header-new" type="button" aria-label="New chat">＋ <span>New chat</span></button><button id="clear" type="button" hidden>Clear chat</button>
+    <label class="header-workspace-access" title="Allow NEXUS to use approved connected tools for this reply"><input id="allowWorkspaceForReply" type="checkbox" disabled><span class="workspace-access-icon">⌁</span><span class="workspace-access-label">Tools</span><i></i></label><button id="newChat" class="header-new" type="button" aria-label="New chat">＋ <span>New chat</span></button><button id="clear" type="button" hidden>Clear chat</button>
   </header>
   <main class="app-main">
     <section id="chatPage" class="page-view active" data-page-view="chat">
@@ -55,9 +55,9 @@
       </section>
       <div class="section-heading"><div><h2>Google services</h2><p>Turn access on or off anytime.</p></div><span class="section-count">03 SERVICES</span></div>
       <section class="service-list">
-        <label class="service-row"><span class="service-logo gmail-logo">M</span><span class="service-info"><b>Gmail</b><small>Search and read messages</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
-        <label class="service-row"><span class="service-logo calendar-logo">31</span><span class="service-info"><b>Google Calendar</b><small>View upcoming events</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
-        <label class="service-row"><span class="service-logo drive-logo">▲</span><span class="service-info"><b>Google Drive</b><small>Search and preview files</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
+        <label class="service-row"><span class="service-logo gmail-logo">M</span><span class="service-info"><b>Gmail</b><small>Search and read messages</small><small class="service-health" id="gmailStatus">Checking API…</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
+        <label class="service-row"><span class="service-logo calendar-logo">31</span><span class="service-info"><b>Google Calendar</b><small>View upcoming events</small><small class="service-health" id="calendarStatus">Checking API…</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
+        <label class="service-row"><span class="service-logo drive-logo">▲</span><span class="service-info"><b>Google Drive</b><small>Search and preview files</small><small class="service-health" id="driveStatus">Checking API…</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
       </section>
       <div class="section-heading tools-section-heading"><div><h2>Workspace tools</h2><p>Use connected services inside NEXUS.</p></div><button id="refreshWorkspaceTools" class="small-action" type="button">↻ Refresh</button></div>
       <section class="workspace-tools">
@@ -67,6 +67,17 @@
         <div class="tool-pane" data-tool-pane="calendar" hidden><div class="tool-form"><label for="calendarDays">Upcoming</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div><div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div></div>
         <div class="tool-pane" data-tool-pane="drive" hidden><form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive files" maxlength="200" required><button type="submit">Search</button></form><div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div></div>
         <p class="tool-safety">Your service permissions are private to your account. Write actions are not enabled.</p>
+      </section>
+      <div class="section-heading"><div><h2>External MCP servers</h2><p>Connect compatible Streamable HTTP MCP servers and discover their tools.</p></div><button id="refreshMcpServers" class="small-action" type="button">↻ Refresh</button></div>
+      <section class="settings-card mcp-manager">
+        <form id="mcpConnectForm" class="mcp-connect-form">
+          <label>Connection name<input id="mcpName" maxlength="60" placeholder="My MCP server" required></label>
+          <label>Streamable HTTP endpoint<input id="mcpUrl" type="url" inputmode="url" placeholder="https://server.example.com/mcp" required></label>
+          <label>Bearer token (optional)<input id="mcpToken" type="password" autocomplete="off" maxlength="4000" placeholder="Stored encrypted on backend"></label>
+          <button class="primary" id="mcpConnectButton" type="submit">Connect & discover tools</button>
+        </form>
+        <p class="tool-safety">Security: HTTPS only; private/local network addresses are blocked. Tokens stay encrypted on the backend. New tools are disabled by default. Only tools you explicitly mark read-only and approve can be exposed to AI. Manual calls always require confirmation.</p>
+        <div id="mcpServerList" class="mcp-server-list" aria-live="polite">Sign in to manage MCP connections.</div>
       </section>
     </section>
 
@@ -93,7 +104,6 @@
   </main>
 
   <div id="composerWrap" class="composer-wrap" hidden><form id="composer" class="composer">
-    <div class="workspace-chat-access"><label><input id="allowWorkspaceForReply" type="checkbox"> <span>Allow Google Workspace tools for this reply</span></label><small>Relevant email, event or file content may be shared with your selected AI provider.</small></div>
     <div class="composer-input-row"><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="send" type="submit" aria-label="Send message">➤</button></div>
     <div class="composer-foot"><small>AI can make mistakes. Check important information.</small><span>Shift + Enter for new line</span></div>
   </form></div>
@@ -105,5 +115,5 @@
   </nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=6"></script>
 </body></html>
