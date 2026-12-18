@@ -9,3 +9,4 @@ self.addEventListener("fetch", event => {
   if (networkFirst) event.respondWith(fetch(req).then(response => { if (response.ok) caches.open(CACHE).then(cache => cache.put(req, response.clone())); return response; }).catch(() => caches.match(req).then(cached => cached || caches.match("./index.html"))));
   else event.respondWith(caches.match(req).then(cached => cached || fetch(req).then(response => { if (response.ok) caches.open(CACHE).then(cache => cache.put(req, response.clone())); return response; })));
 });
+ 
