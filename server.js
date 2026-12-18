@@ -6,6 +6,8 @@ import dotenv from "dotenv";
 import admin from "firebase-admin";
 import { google } from "googleapis";
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
+import net from "node:net";
 dotenv.config();
 
 const app = express();
@@ -149,8 +151,27 @@ app.get("/api/google/status", requireAuth, async (req, res) => {
   try {
     const snap = await userGoogleDoc(req.user.uid).get();
     const data = snap.exists ? snap.data() : {};
-    res.json({ connected: !!data.connected, scopes: data.connected ? (data.scopes || []) : [], connectedAt: data.connectedAt?.toDate?.()?.toISOString() || null });
-  } catch (error) { res.status(500).json({ error: "Could not read Google connection status." }); }
+    if (!data.connected || !data.encryptedTokens) return res.json({ connected: false, services: { gmail: { ok: false, message: "Not connected" }, calendar: { ok: false, message: "Not connected" }, drive: { ok: false, message: "Not connected" } }, scopes: [], connectedAt: null });
+    const { oauth } = await getWorkspaceClient(req.user.uid);
+    const checks = await Promise.allSettled([
+      google.gmail({ version: "v1", auth: oauth }).users.getProfile({ userId: "me" }),
+      google.calendar({ version: "v3", auth: oauth }).events.list({ calendarId: "primary", timeMin: new Date().toISOString(), maxResults: 1, singleEvents: true }),
+      google.drive({ version: "v3", auth: oauth }).files.list({ pageSize: 1, fields: "files(id,name)" })
+    ]);
+    const names = ["gmail", "calendar", "drive"];
+    const services = {};
+    checks.forEach((check, index) => {
+      if (check.status === "fulfilled") services[names[index]] = { ok: true, message: "API ready" };
+      else {
+        const error = check.reason || {};
+        const reason = error.errors?.[0]?.reason || error.response?.data?.error?.status || "";
+        const message = error.response?.data?.error?.message || error.message || "Google API request failed.";
+        const apiDisabled = /SERVICE_DISABLED|accessNotConfigured|has not been used|API.*disabled/i.test(`${reason} ${message}`);
+        services[names[index]] = { ok: false, code: apiDisabled ? "API_DISABLED" : (error.code || error.response?.status || "API_ERROR"), message: apiDisabled ? `${names[index]} API disabled in Google Cloud project.` : message.slice(0, 220) };
+      }
+    });
+    res.json({ connected: true, services, scopes: data.scopes || [], connectedAt: data.connectedAt?.toDate?.()?.toISOString() || null });
+  } catch (error) { res.status(500).json({ error: error.message || "Could not verify Google service status." }); }
 });
 app.delete("/api/google/disconnect", requireAuth, async (req, res) => {
   try {
@@ -326,6 +347,97 @@ app.post("/api/mcp", requireAuth, async (req, res) => {
   return respond({ error: { code: -32601, message: "Method not found." } });
 });
 
+
+// External MCP Connection Manager (Streamable HTTP JSON-RPC). Each user's server
+// configuration and optional bearer credential are isolated in their own Firestore path.
+const mcpCollection = uid => admin.firestore().collection("users").doc(uid).collection("mcpServers");
+const mcpSafeName = value => String(value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").slice(0, 40);
+function isPrivateAddress(ip) {
+  if (net.isIPv4(ip)) { const p=ip.split('.').map(Number); return p[0]===10 || p[0]===127 || p[0]===0 || (p[0]===169&&p[1]===254) || (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===192&&p[1]===168) || (p[0]===100&&p[1]>=64&&p[1]<=127) || p[0]>=224; }
+  if (net.isIPv6(ip)) { const x=ip.toLowerCase(); return x==='::1' || x==='::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80:') || x.startsWith('::ffff:127.') || x.startsWith('::ffff:10.') || x.startsWith('::ffff:192.168.'); }
+  return true;
+}
+async function validateMcpUrl(raw) {
+  let u; try { u=new URL(String(raw||'')); } catch { throw new Error('Enter a valid MCP server URL.'); }
+  if (u.protocol !== 'https:') throw new Error('External MCP servers must use HTTPS.');
+  if (u.username || u.password || u.search || u.hash) throw new Error('MCP URL cannot contain credentials, query parameters or fragments.');
+  const host=u.hostname.toLowerCase().replace(/^\[|\]$/g,'');
+  if (host==='localhost' || host.endsWith('.localhost') || host.endsWith('.local') || net.isIP(host) && isPrivateAddress(host)) throw new Error('Private/local MCP hosts are blocked for security.');
+  const records=await dns.lookup(host,{all:true,verbatim:true});
+  if (!records.length || records.some(r=>isPrivateAddress(r.address))) throw new Error('MCP host resolves to a private or reserved IP address.');
+  return u;
+}
+function mcpRpcId(){return crypto.randomUUID();}
+async function parseMcpHttp(response) {
+  const text=await response.text();
+  if (!response.ok) throw new Error(`MCP server returned HTTP ${response.status}: ${text.slice(0,500)}`);
+  if (!text.trim()) return {data:{},sessionId:response.headers.get('mcp-session-id')||''};
+  let data;
+  try { data=JSON.parse(text); }
+  catch { const events=text.split(/\r?\n/).filter(x=>x.startsWith('data:')).map(x=>x.slice(5).trim()).filter(Boolean); for(let i=events.length-1;i>=0;i--){try{data=JSON.parse(events[i]);break;}catch{}} }
+  if (!data) throw new Error('MCP server response was not valid JSON or JSON-RPC SSE.');
+  return {data,sessionId:response.headers.get('mcp-session-id')||''};
+}
+async function mcpPost(uid, serverData, method, params={}, sessionId='') {
+  const url=await validateMcpUrl(serverData.url);
+  const headers={'content-type':'application/json','accept':'application/json, text/event-stream'};
+  if (serverData.encryptedToken) { const token=decryptGoogleTokens(serverData.encryptedToken).token; if(token) headers.authorization=`Bearer ${token}`; }
+  if(sessionId) headers['mcp-session-id']=sessionId;
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),25000);
+  try {
+    const rpc={jsonrpc:'2.0',method,params};if(!method.startsWith('notifications/'))rpc.id=mcpRpcId();const response=await fetch(url,{method:'POST',headers,redirect:'error',signal:controller.signal,body:JSON.stringify(rpc)});
+    const parsed=await parseMcpHttp(response);
+    if(parsed.data.error) throw new Error(parsed.data.error.message||'MCP JSON-RPC error.');
+    return {result:parsed.data.result||{},sessionId:parsed.sessionId||sessionId};
+  } catch(e) { if(e.name==='AbortError') throw new Error('MCP server timed out.'); throw e; }
+  finally { clearTimeout(timer); }
+}
+async function initializeMcpServer(uid, data) {
+  const init=await mcpPost(uid,data,'initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'NEXUS AI',version:'3.1.0'}});
+  await mcpPost(uid,data,'notifications/initialized',{},init.sessionId);
+  const listed=await mcpPost(uid,data,'tools/list',{},init.sessionId);
+  const tools=Array.isArray(listed.result.tools)?listed.result.tools.slice(0,100):[];
+  return {tools,sessionId:listed.sessionId||init.sessionId,serverInfo:init.result.serverInfo||{name:data.name,version:'unknown'},protocolVersion:init.result.protocolVersion||'unknown'};
+}
+function mcpPublicTool(serverId, tool) {
+  const localName=`mcp_${String(serverId).replace(/-/g,'_')}_${String(tool.name||'').replace(/[^a-zA-Z0-9_]/g,'_')}`.slice(0,64);
+  return {name:localName,description:`External MCP tool (${serverId}): ${String(tool.description||tool.name||'').slice(0,500)}. Only enabled tools explicitly marked read-only by the account owner are available to AI.`,inputSchema:tool.inputSchema||{type:'object',properties:{}},serverId,remoteName:tool.name};
+}
+app.get('/api/mcp/servers',requireAuth,async(req,res)=>{
+  try{const snap=await mcpCollection(req.user.uid).get();const servers=snap.docs.map(d=>{const x=d.data();return{id:d.id,name:x.name,url:x.url,connected:!!x.connected,tools:(x.tools||[]).map(t=>({name:t.name,description:t.description||'',inputSchema:t.inputSchema||{type:'object',properties:{}},aiEnabled:t.aiEnabled===true,readOnly:t.readOnly===true})),lastError:x.lastError||'',updatedAt:x.updatedAt?.toDate?.()?.toISOString()||null};});res.json({servers});}
+  catch(e){res.status(500).json({error:'Could not load MCP servers.'});}
+});
+app.post('/api/mcp/servers',requireAuth,async(req,res)=>{
+  try{
+    const name=String(req.body?.name||'').trim().slice(0,60), url=String(req.body?.url||'').trim(), token=String(req.body?.token||'');
+    if(name.length<2) return res.status(400).json({error:'Server name must be at least 2 characters.'});
+    if(token.length>4000) return res.status(400).json({error:'Credential is too long.'});
+    await validateMcpUrl(url);
+    const id=mcpSafeName(name).toLowerCase()+'-'+crypto.randomBytes(4).toString('hex');
+    const data={name,url,connected:false,tools:[],createdAt:admin.firestore.FieldValue.serverTimestamp(),updatedAt:admin.firestore.FieldValue.serverTimestamp()};
+    if(token) data.encryptedToken=encryptGoogleTokens({token});
+    const init=await initializeMcpServer(req.user.uid,data);
+    data.connected=true;data.tools=init.tools.map(t=>({...t,aiEnabled:false,readOnly:false}));data.serverInfo=init.serverInfo;data.protocolVersion=init.protocolVersion;data.sessionId=init.sessionId||'';
+    await mcpCollection(req.user.uid).doc(id).set(data);
+    res.json({id,name,url,connected:true,tools:data.tools.map(t=>({name:t.name,description:t.description||'',inputSchema:t.inputSchema,aiEnabled:false,readOnly:false}))});
+  }catch(e){res.status(400).json({error:e.message||'Could not connect MCP server.'});}
+});
+app.post('/api/mcp/servers/:id/refresh',requireAuth,async(req,res)=>{
+  try{const ref=mcpCollection(req.user.uid).doc(req.params.id),snap=await ref.get();if(!snap.exists)return res.status(404).json({error:'MCP server not found.'});const data=snap.data();const init=await initializeMcpServer(req.user.uid,data);const old=new Map((data.tools||[]).map(t=>[t.name,t]));const tools=init.tools.map(t=>({...t,aiEnabled:old.get(t.name)?.aiEnabled===true&&old.get(t.name)?.readOnly===true,readOnly:old.get(t.name)?.readOnly===true}));await ref.update({tools,connected:true,lastError:'',sessionId:init.sessionId||'',serverInfo:init.serverInfo,protocolVersion:init.protocolVersion,updatedAt:admin.firestore.FieldValue.serverTimestamp()});res.json({tools:tools.map(t=>({name:t.name,description:t.description||'',inputSchema:t.inputSchema,aiEnabled:t.aiEnabled,readOnly:t.readOnly}))});}
+  catch(e){res.status(400).json({error:e.message||'Could not refresh MCP tools.'});}
+});
+app.patch('/api/mcp/servers/:id/tools',requireAuth,async(req,res)=>{
+  try{const name=String(req.body?.name||''),aiEnabled=req.body?.aiEnabled===true,readOnly=req.body?.readOnly===true;if(aiEnabled&&!readOnly)return res.status(400).json({error:'AI execution can only be enabled after you explicitly mark this tool read-only.'});const ref=mcpCollection(req.user.uid).doc(req.params.id),snap=await ref.get();if(!snap.exists)return res.status(404).json({error:'MCP server not found.'});const tools=snap.data().tools||[];const target=tools.find(t=>t.name===name);if(!target)return res.status(404).json({error:'Tool not found.'});target.readOnly=readOnly;target.aiEnabled=aiEnabled&&readOnly;await ref.update({tools,updatedAt:admin.firestore.FieldValue.serverTimestamp()});res.json({ok:true,tool:{name,readOnly:target.readOnly,aiEnabled:target.aiEnabled}});}
+  catch(e){res.status(400).json({error:e.message||'Could not update tool permission.'});}
+});
+app.post('/api/mcp/servers/:id/call',requireAuth,async(req,res)=>{
+  try{const ref=mcpCollection(req.user.uid).doc(req.params.id),snap=await ref.get();if(!snap.exists)return res.status(404).json({error:'MCP server not found.'});const data=snap.data(),name=String(req.body?.name||''),args=req.body?.arguments&&typeof req.body.arguments==='object'?req.body.arguments:{};const tool=(data.tools||[]).find(t=>t.name===name);if(!tool)return res.status(404).json({error:'Tool not found on this server.'});if(req.body?.confirm!==true)return res.status(400).json({error:'Confirm this external tool call in NEXUS before execution.'});if(!args||typeof args!=='object'||Array.isArray(args)||JSON.stringify(args).length>32000)throw new Error('MCP tool arguments must be a JSON object under 32 KB.');const call=await mcpPost(req.user.uid,data,'tools/call',{name,arguments:args},data.sessionId||'');res.json({result:call.result});}
+  catch(e){res.status(400).json({error:e.message||'MCP tool call failed.'});}
+});
+app.delete('/api/mcp/servers/:id',requireAuth,async(req,res)=>{try{await mcpCollection(req.user.uid).doc(req.params.id).delete();res.json({ok:true});}catch(e){res.status(500).json({error:'Could not remove MCP server.'});}});
+async function getAiMcpTools(uid){const snap=await mcpCollection(uid).get(),out=[];for(const doc of snap.docs){const data=doc.data();if(!data.connected)continue;for(const tool of data.tools||[])if(tool.aiEnabled===true&&tool.readOnly===true)out.push(mcpPublicTool(doc.id,tool));}return out.slice(0,40);}
+async function executeAiMcpTool(uid,publicTool,args){if(!args||typeof args!=='object'||Array.isArray(args)||JSON.stringify(args).length>32000)throw new Error('MCP tool arguments must be a JSON object under 32 KB.');const ref=mcpCollection(uid).doc(publicTool.serverId),snap=await ref.get();if(!snap.exists)throw new Error('MCP connection no longer exists.');const data=snap.data();const tool=(data.tools||[]).find(t=>t.name===publicTool.remoteName);if(!tool||tool.aiEnabled!==true||tool.readOnly!==true)throw new Error('MCP tool permission is disabled.');const call=await mcpPost(uid,data,'tools/call',{name:tool.name,arguments:args||{}},data.sessionId||'');return call.result;}
+
 app.get("/api/models/:provider", requireAuth, async (req, res) => {
   try {
     const name = req.params.provider.toLowerCase(), config = providerConfig(name); let url, headers = {};
@@ -354,21 +466,21 @@ function toGeminiSchema(schema) {
   if (schema.maximum !== undefined) result.maximum = schema.maximum;
   return result;
 }
-function modelToolDefinitions() {
-  return WORKSPACE_TOOLS.map(tool => ({
+function modelToolDefinitions(mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
+  return [...workspaceTools.map(tool => ({
     type: "function",
     function: { name: tool.name.replace(/\./g, "_"), description: tool.description, parameters: tool.inputSchema }
-  }));
+  })), ...mcpTools.map(tool=>({type:"function",function:{name:tool.name,description:tool.description,parameters:tool.inputSchema}}))];
 }
-function geminiToolDefinitions() {
-  return WORKSPACE_TOOLS.map(tool => ({ name: tool.name.replace(/\./g, "_"), description: tool.description, parameters: toGeminiSchema(tool.inputSchema) }));
+function geminiToolDefinitions(mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
+  return [...workspaceTools.map(tool => ({ name: tool.name.replace(/\./g, "_"), description: tool.description, parameters: toGeminiSchema(tool.inputSchema) })), ...mcpTools.map(tool=>({name:tool.name,description:tool.description,parameters:toGeminiSchema(tool.inputSchema)}))];
 }
-async function runOpenAICompatibleChat(config, model, initialMessages, uid, allowTools) {
+async function runOpenAICompatibleChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
   const working = initialMessages.map(message => ({ ...message }));
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
     const body = { model, messages: working, temperature: 0.7, max_tokens: 4096 };
-    if (allowTools) body.tools = modelToolDefinitions();
+    if (allowTools) body.tools = modelToolDefinitions(mcpTools,workspaceTools);
     const headers = { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" };
     if (config.name === "openrouter") { headers["HTTP-Referer"] = process.env.SITE_URL || "https://shashwat0213.github.io/Ai2/"; headers["X-Title"] = "NEXUS AI"; }
     const data = await parseProviderResponse(await fetch(`${config.base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body) }));
@@ -385,23 +497,24 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
     for (const call of calls) {
       const providerName = call.function?.name || "";
       const name = canonicalToolName(providerName);
-      if (!name) throw new Error("The model requested an unknown Workspace tool.");
+      const external = mcpTools.find(t=>t.name===providerName);
+      if (!name && !external) throw new Error("The model requested an unknown or unapproved tool.");
       let args = {};
       try { args = JSON.parse(call.function?.arguments || "{}"); } catch (_) { throw new Error("The AI returned invalid tool arguments."); }
       let result;
-      try { result = await executeWorkspaceTool(uid, name, args); toolsUsed.push(name); }
+      try { result = name ? await executeWorkspaceTool(uid, name, args) : await executeAiMcpTool(uid, external, args); toolsUsed.push(name || external.name); }
       catch (error) { result = { error: error.message || "Tool execution failed." }; }
       working.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, 22000) });
     }
   }
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
-async function runGeminiChat(config, model, initialMessages, uid, allowTools) {
+async function runGeminiChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
   const contents = initialMessages.map(item => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: item.content }] }));
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
     const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } };
-    if (allowTools) body.tools = [{ functionDeclarations: geminiToolDefinitions() }];
+    if (allowTools) body.tools = [{ functionDeclarations: geminiToolDefinitions(mcpTools,workspaceTools) }];
     const url = `${config.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.key)}`;
     const data = await parseProviderResponse(await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
     const candidate = data.candidates?.[0];
@@ -414,9 +527,10 @@ async function runGeminiChat(config, model, initialMessages, uid, allowTools) {
     for (const part of calls) {
       const providerName = part.functionCall.name;
       const name = canonicalToolName(providerName);
-      if (!name) throw new Error("The model requested an unknown Workspace tool.");
+      const external = mcpTools.find(t=>t.name===providerName);
+      if (!name && !external) throw new Error("The model requested an unknown or unapproved tool.");
       let result;
-      try { result = await executeWorkspaceTool(uid, name, part.functionCall.args || {}); toolsUsed.push(name); }
+      try { result = name ? await executeWorkspaceTool(uid, name, part.functionCall.args || {}) : await executeAiMcpTool(uid, external, part.functionCall.args || {}); toolsUsed.push(name || external.name); }
       catch (error) { result = { error: error.message || "Tool execution failed." }; }
       contents.push({ role: "function", parts: [{ functionResponse: { name: providerName, response: { result } } }] });
     }
@@ -432,15 +546,19 @@ app.post("/api/chat", requireAuth, async (req, res) => {
     if (messages.some(item => !item.content.trim())) return res.status(400).json({ error: "Empty messages are not allowed." });
     const config = providerConfig(name);
     const allowTools = req.body?.workspaceToolsEnabled === true;
+    let mcpTools=[], workspaceTools=[];
     if (allowTools) {
       const googleSnap = await userGoogleDoc(req.user.uid).get();
-      if (!googleSnap.exists || !googleSnap.data().connected) return res.status(400).json({ error: "Connect Google Workspace before enabling tools for a chat reply." });
-      const services = googleSnap.data().enabledServices || { gmail: true, calendar: true, drive: true };
-      if (!WORKSPACE_SERVICES.some(service => services[service] === true)) return res.status(400).json({ error: "Enable at least one Google service in Workspace permissions." });
+      if (googleSnap.exists && googleSnap.data().connected) {
+        const services = googleSnap.data().enabledServices || { gmail: true, calendar: true, drive: true };
+        workspaceTools = WORKSPACE_TOOLS.filter(tool=>services[tool.service]===true);
+      }
+      mcpTools = await getAiMcpTools(req.user.uid);
+      if (!workspaceTools.length && !mcpTools.length) return res.status(400).json({ error: "Connect Google Workspace or add an approved MCP connection before enabling tools." });
     }
     const result = name === "gemini"
-      ? await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools)
-      : await runOpenAICompatibleChat({ ...config, name }, model, messages, req.user.uid, allowTools);
+      ? await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools)
+      : await runOpenAICompatibleChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools);
     if (!result.reply) throw new Error("Model returned an empty response.");
     res.json({ reply: result.reply, toolsUsed: result.toolsUsed || [] });
   } catch (error) { res.status(400).json({ error: error.message || "Request failed." }); }
