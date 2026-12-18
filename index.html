@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080d19"><meta name="description" content="NEXUS AI multi-model workspace with voice and secure Google Workspace tools">
 <title>NEXUS AI — Intelligence Workspace v2.2</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -41,7 +41,8 @@
   </aside>
   <main class="main-area">
     <header class="topbar">
-      <div><b>AI Workspace</b><small id="status">Connecting to backend…</small></div>
+      <div class="topbar-title"><b id="pageTitle">AI Chat</b><small id="status">Connecting to backend…</small></div>
+      <nav class="main-nav" aria-label="Main navigation"><button class="nav-item active" data-page="chat" type="button">✦ <span>Chat</span></button><button class="nav-item" data-page="connections" type="button">⌘ <span>Connections</span><i id="navConnectionDot" hidden></i></button></nav>
       <div class="controls">
         <select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select>
         <select id="model" aria-label="AI model"><option value="">Loading models…</option></select>
@@ -49,6 +50,19 @@
       </div>
     </header>
     <section class="content">
+      <section id="chatPage" class="page-view active" data-page-view="chat">
+      <div id="welcome" class="welcome"><div class="orb">✦</div><h1>Think beyond.<br><span>Create without limits.</span></h1><p>One workspace for Groq, OpenRouter and Gemini.</p>
+        <div class="ideas">
+          <button data-prompt="Explain a difficult topic in simple steps.">✧ Explain something</button>
+          <button data-prompt="Help me build a modern website with HTML, CSS and JavaScript.">⌘ Build a website</button>
+          <button data-prompt="Give me five creative project ideas.">◇ Brainstorm ideas</button>
+          <button data-prompt="Review this code and suggest improvements:">⌁ Improve my code</button>
+        </div>
+      </div>
+      <div id="chat" aria-live="polite"></div>
+      </section>
+      <section id="connectionsPage" class="page-view" data-page-view="connections" hidden>
+        <div class="page-intro"><span class="workspace-kicker">YOUR CONNECTED APPS</span><h1>Connections</h1><p>Manage the apps NEXUS can access. Permissions stay read-only.</p></div>
       <section class="workspace-panel" aria-labelledby="workspaceTitle">
         <div class="workspace-heading"><div><span class="workspace-kicker">CONNECTED SERVICES</span><h2 id="workspaceTitle">Google Workspace</h2><p>Connect Gmail, Calendar and Drive with read-only access.</p></div><span id="workspaceBadge" class="workspace-badge">Not connected</span></div>
         <div class="workspace-actions"><button id="googleConnect" class="workspace-connect" type="button">Connect Google account</button><button id="googleDisconnect" class="workspace-disconnect" type="button" hidden>Disconnect</button><span id="workspaceStatus" role="status">Your Google account is not connected.</span></div>
@@ -57,10 +71,10 @@
       <section class="workspace-tools" aria-labelledby="workspaceToolsTitle">
         <div class="tool-heading"><div><span class="workspace-kicker">READ-ONLY TOOL GATEWAY</span><h2 id="workspaceToolsTitle">Workspace tools</h2><p>Search your connected Google services. NEXUS cannot send, edit, or delete anything.</p></div><button id="refreshWorkspaceTools" class="tool-secondary" type="button">Refresh tools</button></div>
         <div class="permission-grid">
-          <label><input id="permGmail" type="checkbox" checked> Gmail read access</label>
-          <label><input id="permCalendar" type="checkbox" checked> Calendar read access</label>
-          <label><input id="permDrive" type="checkbox" checked> Drive read access</label>
-          <button id="saveWorkspacePermissions" class="tool-secondary" type="button">Save permissions</button>
+          <label class="permission-row"><span class="service-icon gmail-icon">G</span><span class="permission-copy"><b>Gmail</b><small>Search and read messages</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
+          <label class="permission-row"><span class="service-icon calendar-icon">31</span><span class="permission-copy"><b>Calendar</b><small>View upcoming events</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
+          <label class="permission-row"><span class="service-icon drive-icon">△</span><span class="permission-copy"><b>Google Drive</b><small>Search and preview files</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
+          <button id="saveWorkspacePermissions" class="tool-secondary" type="button">Save changes</button>
         </div>
         <div class="tool-tabs">
           <button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button>
@@ -81,15 +95,7 @@
         </div>
         <p class="tool-safety">Permission model: read-only by default. Write tools are not registered or executable. If write features are added later, each action must require a separate confirmation.</p>
       </section>
-      <div id="welcome" class="welcome"><div class="orb">✦</div><h1>Think beyond.<br><span>Create without limits.</span></h1><p>One workspace for Groq, OpenRouter and Gemini.</p>
-        <div class="ideas">
-          <button data-prompt="Explain a difficult topic in simple steps.">✧ Explain something</button>
-          <button data-prompt="Help me build a modern website with HTML, CSS and JavaScript.">⌘ Build a website</button>
-          <button data-prompt="Give me five creative project ideas.">◇ Brainstorm ideas</button>
-          <button data-prompt="Review this code and suggest improvements:">⌁ Improve my code</button>
-        </div>
-      </div>
-      <div id="chat" aria-live="polite"></div>
+      </section>
     </section>
   </main>
 </div>
@@ -112,6 +118,6 @@
   <p class="footnote">AI can make mistakes. Check important information.</p>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=3"></script>
 </body></html>
  
