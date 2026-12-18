@@ -179,7 +179,8 @@ $("voiceLanguage").addEventListener("change", () => {
   $("voiceStatus").textContent = "Voice language: " + $("voiceLanguage").selectedOptions[0].textContent;
 });
 
-onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);setPage("chat");await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();await refreshWorkspaceTools();handleWorkspaceRedirect();});
+onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);setPage("chat");await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();
+    await loadMcpServers();await refreshWorkspaceTools();handleWorkspaceRedirect();});
 function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("welcomeName").textContent=name.split(/\s+/)[0];$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
@@ -189,19 +190,34 @@ $("provider").addEventListener("change",loadModels);
 
 // Google Workspace OAuth connection controls. OAuth tokens never enter the browser.
 async function loadGoogleWorkspaceStatus() {
+  const statusIds = { gmail: "gmailStatus", calendar: "calendarStatus", drive: "driveStatus" };
   try {
     const status = await api("/api/google/status");
     const connected = !!status.connected;
-    $("workspaceBadge").textContent = connected ? "Connected" : "Not connected";
-    $("workspaceBadge").classList.toggle("connected", connected);
+    const services = status.services || {};
+    const healthyCount = Object.values(services).filter(item => item && item.ok).length;
+    const apiCount = Object.keys(statusIds).length;
+    $("workspaceBadge").textContent = !connected ? "Not connected" : healthyCount === apiCount ? "Connected · Ready" : `Account connected · ${healthyCount}/${apiCount} ready`;
+    $("workspaceBadge").classList.toggle("connected", connected && healthyCount === apiCount);
     $("navConnectionDot").hidden = !connected;
-    $("workspaceStatus").textContent = connected
-      ? "Google account connected. Read-only access is active."
-      : "Your Google account is not connected.";
+    $("workspaceStatus").textContent = !connected
+      ? "Your Google account is not connected."
+      : healthyCount === apiCount ? "Google account connected. Gmail, Calendar and Drive APIs are responding."
+      : `Google account connected, but ${apiCount - healthyCount} service API(s) need attention.`;
     $("googleConnect").hidden = connected;
     $("googleDisconnect").hidden = !connected;
+    for (const [service, id] of Object.entries(statusIds)) {
+      const node = $(id), item = services[service];
+      if (!node) continue;
+      node.classList.toggle("ok", !!item?.ok);
+      node.classList.toggle("error", !!item && !item.ok);
+      node.classList.toggle("pending", !item);
+      node.textContent = !connected ? "Not connected" : item?.ok ? "API ready · Access verified" : (item?.message || "API check failed");
+    }
+    return status;
   } catch (error) {
     $("workspaceStatus").textContent = "Could not check Google connection. " + error.message;
+    for (const id of Object.values(statusIds)) { const node = $(id); if (node) { node.className = "service-health error"; node.textContent = "Status check failed"; } }
   }
 }
 function handleWorkspaceRedirect() {
@@ -289,13 +305,16 @@ async function refreshWorkspaceTools() {
     $("permCalendar").checked = services.calendar !== false;
     $("permDrive").checked = services.drive !== false;
     const ready = discovery.connected;
+    const health = await api("/api/google/status");
     ["gmail","calendar","drive"].forEach(service => {
-      const enabled = ready && services[service] !== false;
+      const enabled = ready && services[service] !== false && health.services?.[service]?.ok === true;
       const box = $(service === "gmail" ? "permGmail" : service === "calendar" ? "permCalendar" : "permDrive");
-      box.disabled = !ready;
+      box.disabled = !ready || health.services?.[service]?.ok !== true;
       document.querySelectorAll(`[data-tool-tab="${service}"]`).forEach(button => button.disabled = !enabled);
     });
-    $("allowWorkspaceForReply").disabled = !ready || !Object.values(services).some(Boolean);
+    const anyReady = ["gmail","calendar","drive"].some(service => services[service] !== false && health.services?.[service]?.ok === true);
+    let mcpAvailable=false;try{const m=await api("/api/mcp/servers");mcpAvailable=(m.servers||[]).some(server=>(server.tools||[]).some(tool=>tool.aiEnabled===true&&tool.readOnly===true));}catch(_){}
+    $("allowWorkspaceForReply").disabled = (!ready || !anyReady) && !mcpAvailable;
     if (!ready) ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Connect your Google account first.");
   } catch (error) { ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Workspace tools unavailable: " + error.message); }
 }
@@ -327,6 +346,16 @@ $("refreshWorkspaceTools").addEventListener("click", refreshWorkspaceTools);
     await refreshWorkspaceTools();
   } finally { button.disabled = false; }
 }));
+
+
+// External MCP connection manager. Tool execution is confirmation-gated; AI access
+// is available only for tools the account owner explicitly marks read-only.
+function renderMcpServers(servers=[]){const host=$('mcpServerList');host.replaceChildren();if(!servers.length){host.textContent='No external MCP servers connected yet.';return;}for(const server of servers){const card=document.createElement('article');card.className='mcp-server-card';const head=document.createElement('div');head.className='mcp-server-head';const title=document.createElement('b');title.textContent=server.name;const state=document.createElement('span');state.className='mcp-state'+(server.connected?' ok':'');state.textContent=server.connected?'Connected':'Unavailable';head.append(title,state);card.append(head);const url=document.createElement('p');url.className='mcp-url';url.textContent=server.url;card.append(url);const tools=document.createElement('div');tools.className='mcp-tool-list';for(const tool of server.tools||[]){const row=document.createElement('div');row.className='mcp-tool-row';const info=document.createElement('div');info.className='mcp-tool-info';const nm=document.createElement('b');nm.textContent=tool.name;const desc=document.createElement('small');desc.textContent=tool.description||'No description provided';info.append(nm,desc);const controls=document.createElement('div');controls.className='mcp-tool-controls';const readLabel=document.createElement('label');const read=document.createElement('input');read.type='checkbox';read.checked=tool.readOnly===true;read.setAttribute('aria-label','I confirm this tool is read-only');readLabel.append(read,document.createTextNode(' Read-only'));const aiLabel=document.createElement('label');const ai=document.createElement('input');ai.type='checkbox';ai.checked=tool.aiEnabled===true;ai.disabled=!read.checked;ai.setAttribute('aria-label','Allow AI to use this tool');aiLabel.append(ai,document.createTextNode(' Allow AI'));const save=document.createElement('button');save.type='button';save.className='small-action';save.textContent='Save';save.addEventListener('click',async()=>{save.disabled=true;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/tools`,{method:'PATCH',body:JSON.stringify({name:tool.name,readOnly:read.checked,aiEnabled:ai.checked})});toast('Tool permission saved.');await loadMcpServers();}catch(e){toast(e.message);}finally{save.disabled=false;}});read.addEventListener('change',()=>{ai.disabled=!read.checked;if(!read.checked)ai.checked=false;});controls.append(readLabel,aiLabel,save);row.append(info,controls);tools.append(row);
+const callBox=document.createElement('details');callBox.className='mcp-call-box';const summary=document.createElement('summary');summary.textContent='Run tool manually';const args=document.createElement('textarea');args.rows=3;args.placeholder='Tool arguments as JSON';args.value='{}';const run=document.createElement('button');run.type='button';run.className='small-action';run.textContent='Review & run';const output=document.createElement('pre');output.hidden=true;run.addEventListener('click',async()=>{let parsed;try{parsed=JSON.parse(args.value||'{}');}catch{toast('Arguments must be valid JSON.');return;}if(!confirm(`Run external MCP tool ${tool.name}? This server may perform actions beyond NEXUS control. Continue only if you trust it.`))return;run.disabled=true;output.hidden=false;output.textContent='Executing…';try{const result=await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/call`,{method:'POST',body:JSON.stringify({name:tool.name,arguments:parsed,confirm:true})});output.textContent=JSON.stringify(result.result,null,2);}catch(e){output.textContent='Error: '+e.message;}finally{run.disabled=false;}});callBox.append(summary,args,run,output);tools.append(callBox);
+}card.append(tools);const actions=document.createElement('div');actions.className='mcp-server-actions';const refresh=document.createElement('button');refresh.type='button';refresh.className='small-action';refresh.textContent='Refresh tools';refresh.addEventListener('click',async()=>{refresh.disabled=true;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/refresh`,{method:'POST',body:'{}'});toast('MCP tools refreshed.');await loadMcpServers();}catch(e){toast(e.message);}finally{refresh.disabled=false;}});const remove=document.createElement('button');remove.type='button';remove.className='small-action danger';remove.textContent='Disconnect';remove.addEventListener('click',async()=>{if(!confirm(`Remove MCP server ${server.name}?`))return;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}`,{method:'DELETE'});toast('MCP server removed.');await loadMcpServers();}catch(e){toast(e.message);}});actions.append(refresh,remove);card.append(actions);host.append(card);}}
+async function loadMcpServers(){if(!currentUser)return;const host=$('mcpServerList');host.textContent='Loading MCP connections…';try{const data=await api('/api/mcp/servers');renderMcpServers(data.servers||[]);if(typeof refreshWorkspaceTools==='function')await refreshWorkspaceTools();}catch(e){host.textContent='MCP manager unavailable: '+e.message;}}
+$('mcpConnectForm').addEventListener('submit',async e=>{e.preventDefault();const btn=$('mcpConnectButton');btn.disabled=true;btn.textContent='Connecting…';try{const data=await api('/api/mcp/servers',{method:'POST',body:JSON.stringify({name:$('mcpName').value.trim(),url:$('mcpUrl').value.trim(),token:$('mcpToken').value})});$('mcpToken').value='';$('mcpConnectForm').reset();toast(`Connected. Discovered ${(data.tools||[]).length} tools; all are disabled by default.`);await loadMcpServers();}catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent='Connect & discover tools';}});
+$('refreshMcpServers').addEventListener('click',loadMcpServers);
 
 function newChat(){if(busy)return;messages=[];currentChatId=makeId();$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
 $("newChat").addEventListener("click",newChat);
