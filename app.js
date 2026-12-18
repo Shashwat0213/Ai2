@@ -36,6 +36,18 @@ $("forgotPassword").addEventListener("click",async()=>{const email=$("email").va
 $("signOut").addEventListener("click",async()=>{if(confirm("Sign out of NEXUS AI?")) { stopListening(false); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); await signOut(auth); }});
 function authError(err){const code=err?.code||"";const map={"auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Enter a valid email address.","auth/weak-password":"Use a password with at least 6 characters.","auth/invalid-credential":"Email or password is incorrect.","auth/popup-closed-by-user":"Google sign-in was cancelled.","auth/unauthorized-domain":"Add shashwat0213.github.io to Firebase Authorized domains.","auth/operation-not-allowed":"Enable this sign-in method in Firebase Authentication."};return map[code]||err?.message||"Authentication failed.";}
 
+
+// Primary navigation keeps the chat canvas uncluttered and moves integrations to their own screen.
+function setPage(page) {
+  const isChat = page === "chat";
+  document.querySelectorAll("[data-page]").forEach(button => button.classList.toggle("active", button.dataset.page === page));
+  document.querySelectorAll("[data-page-view]").forEach(section => { section.hidden = section.dataset.pageView !== page; section.classList.toggle("active", section.dataset.pageView === page); });
+  $("pageTitle").textContent = isChat ? "AI Chat" : "Connections";
+  $("composerWrap").hidden = !isChat || !currentUser;
+  if (!isChat) stopListening(false);
+}
+document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
+
 // Voice Assistant: browser-native speech APIs; voice is opt-in and uses the same chat pipeline.
 function speechRecognitionConstructor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -160,7 +172,7 @@ $("voiceLanguage").addEventListener("change", () => {
   $("voiceStatus").textContent = "Voice language: " + $("voiceLanguage").selectedOptions[0].textContent;
 });
 
-onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();await refreshWorkspaceTools();handleWorkspaceRedirect();});
+onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);setPage("chat");await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();await refreshWorkspaceTools();handleWorkspaceRedirect();});
 function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
@@ -175,6 +187,7 @@ async function loadGoogleWorkspaceStatus() {
     const connected = !!status.connected;
     $("workspaceBadge").textContent = connected ? "Connected" : "Not connected";
     $("workspaceBadge").classList.toggle("connected", connected);
+    $("navConnectionDot").hidden = !connected;
     $("workspaceStatus").textContent = connected
       ? "Google account connected. Read-only access is active."
       : "Your Google account is not connected.";
@@ -294,6 +307,19 @@ $("saveWorkspacePermissions").addEventListener("click", async () => {
   } catch (error) { toast(error.message); } finally { button.disabled = false; }
 });
 $("refreshWorkspaceTools").addEventListener("click", refreshWorkspaceTools);
+["permGmail", "permCalendar", "permDrive"].forEach(id => $(id).addEventListener("change", async () => {
+  if (!currentUser) return;
+  const button = $("saveWorkspacePermissions");
+  button.disabled = true;
+  try {
+    await api("/api/google/permissions", { method: "PUT", body: JSON.stringify({ services: { gmail: $("permGmail").checked, calendar: $("permCalendar").checked, drive: $("permDrive").checked } }) });
+    toast("Permission updated.");
+    await refreshWorkspaceTools();
+  } catch (error) {
+    toast(error.message);
+    await refreshWorkspaceTools();
+  } finally { button.disabled = false; }
+}));
 
 function newChat(){if(busy)return;messages=[];currentChatId=makeId();$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
 $("newChat").addEventListener("click",newChat);
