@@ -20,3 +20,103 @@
 :root[data-theme="light"] .bubble{background:#edf3fb;color:#17243b;border-color:#d8e1ef}
 :root[data-theme="light"] .setting-field select,:root[data-theme="light"] .history-item,:root[data-theme="light"] .composer textarea{background:#f7f9fd;color:#17243b;border-color:#ccd8e8}
 .composer-input-row{gap:6px}.composer-tool{flex:none;width:36px;height:38px;border:1px solid #345071;border-radius:11px;background:#12233c;color:#d9f5ff;font-size:17px}.composer-tool:active{transform:scale(.96)}.composer-input-row textarea{min-width:0;flex:1}.attachment-preview{display:flex;gap:7px;flex-wrap:wrap;padding:0 2px 7px}.attachment-chip{display:flex;align-items:center;gap:6px;max-width:100%;border:1px solid #345071;background:#10223b;border-radius:9px;padding:5px 8px;color:#d8eaff;font-size:9px}.attachment-chip button{border:0;background:transparent;color:#ffb5c3;font-size:14px}.setting-help{color:var(--muted);font-size:9px;line-height:1.5;margin:6px 0}.setting-field input[type=checkbox]{width:18px;height:18px;accent-color:#27b8d7}.message-attachment{display:block;max-width:min(240px,100%);max-height:220px;object-fit:contain;border-radius:10px;margin-top:8px} 
+
+
+/* NEXUS v3.3 — unified design tokens and complete light-theme surfaces */
+:root{
+  --bg:#070b18;--surface:#0d172b;--surface2:#12213a;--surface3:#172944;
+  --line:#263b5d;--text:#edf4ff;--muted:#91a4c2;--cyan:#48dff2;
+  --blue:#2d8cff;--violet:#9874ff;--shadow:0 18px 48px #0006;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f3f6fb;--surface:#ffffff;--surface2:#f7f9fd;--surface3:#edf2f9;
+  --line:#d9e2ef;--text:#17243b;--muted:#62738d;--cyan:#087f9e;
+  --blue:#1769d2;--violet:#7652d6;--shadow:0 12px 34px #29466b18;
+}
+html,body{background:var(--bg);color:var(--text)}
+body{background:radial-gradient(ellipse at 50% -18%,color-mix(in srgb,var(--blue) 12%,transparent),transparent 42%),var(--bg)}
+.app-shell{background:var(--bg);color:var(--text);border-color:var(--line)}
+.app-header,.bottom-nav{background:color-mix(in srgb,var(--surface) 94%,transparent);border-color:var(--line)}
+.app-header{color:var(--text)}
+.page-view,.chat-thread{color:var(--text)}
+.chat-welcome,.screen-heading,.voice-card{color:var(--text)}
+.welcome-sub,.screen-heading>p:not(.eyebrow),.voice-subtitle{color:var(--muted)}
+.settings-card,.account-card,.google-account-card,.service-row,.workspace-tools,
+.tool-pane,.mcp-server-card,.auth-card,.composer,.history-item,.tool-results{
+  background:var(--surface);border-color:var(--line);color:var(--text)
+}
+.composer-wrap{background:linear-gradient(180deg,transparent,var(--bg) 18%)}
+.composer{box-shadow:var(--shadow)}
+.composer textarea,.setting-field select,.tool-form input,.tool-form select,
+.auth-card input,.mcp-connect-form input,.mcp-tool-row textarea,.mcp-call-box textarea{
+  background:var(--surface2);border-color:var(--line);color:var(--text)
+}
+.composer textarea::placeholder,.tool-form input::placeholder,.auth-card input::placeholder{color:var(--muted)}
+.composer-foot,.setting-help,.service-info small,.settings-title small,.tool-safety,
+.security-note,.privacy-note,.form-label,.auth-heading p{color:var(--muted)}
+.setting-field,.service-info,.mcp-connect-form label,.mcp-tool-controls label{color:var(--text)}
+.settings-title,.preference-row,.mcp-tool-row{border-color:var(--line)}
+.settings-title>span{background:var(--surface3);color:var(--cyan)}
+.quick-actions button,.header-new,.small-action,.google-button,.secondary,
+.composer-tool,.voice-output-button,.tool-form button,.tool-tabs button{
+  background:var(--surface2);border-color:var(--line);color:var(--text)
+}
+.quick-actions button:hover,.header-new:hover,.small-action:hover{border-color:var(--blue)}
+.nav-item{color:var(--muted)}
+.nav-item.active{color:var(--cyan)}
+.bubble{background:var(--surface2);border-color:var(--line);color:var(--text)}
+.message.assistant .bubble{background:var(--surface);color:var(--text)}
+.message.user .bubble{background:color-mix(in srgb,var(--blue) 14%,var(--surface));color:var(--text)}
+.attachment-chip{background:var(--surface2);border-color:var(--line);color:var(--text)}
+.history-item.active{background:color-mix(in srgb,var(--blue) 10%,var(--surface));border-color:var(--blue)}
+.auth-screen{background:var(--bg)}
+.auth-card{background:var(--surface);box-shadow:var(--shadow)}
+.auth-card .form-label{color:var(--muted)}
+.google-button{background:var(--surface2)}
+.connection-badge,.mcp-state{background:var(--surface2);border-color:var(--line);color:var(--muted)}
+.tool-tab.active{background:color-mix(in srgb,var(--blue) 14%,var(--surface));border-color:var(--blue);color:var(--text)}
+#toast{background:var(--surface3);border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .brand small{color:#64758f}
+:root[data-theme="light"] .header-status{color:#62738d}
+:root[data-theme="light"] .header-status i{box-shadow:0 0 8px #20b981}
+:root[data-theme="light"] .auth-card input{background:#f7f9fd;color:#17243b}
+:root[data-theme="light"] .signout{background:#fff4f5;color:#a3324a;border-color:#f0cbd2}
+:root[data-theme="light"] .online-state{color:#16845f}
+:root[data-theme="light"] .service-health{color:#62738d}
+:root[data-theme="light"] .mcp-url{color:#62738d}
+:root[data-theme="light"] .mcp-call-box pre{color:#243650}
+:root[data-theme="light"] .settings-title>span{background:#eaf2fb}
+:root[data-theme="light"] .voice-orb{box-shadow:0 0 0 12px #2389d411,0 0 45px #2389d422}
+:root[data-theme="light"] .welcome-art{box-shadow:0 15px 40px #277cf422}
+:root[data-theme="light"] .composer-tool{background:#f5f8fd;color:#243b5a}
+:root[data-theme="light"] .composer-tool svg{stroke:#243b5a}
+:root[data-theme="light"] .google-mark{background:#f1f5fb}
+:root[data-theme="light"] .service-row{box-shadow:0 2px 8px #29466b08}
+:root[data-theme="light"] .tool-results{background:var(--surface2)}
+:root[data-theme="light"] .quick-actions button{background:#fff;color:#20334f}
+:root[data-theme="light"] .quick-actions button:hover{background:#f4f8ff}
+:root[data-theme="light"] .composer-foot{color:#70819a}
+:root[data-theme="light"] .bottom-nav{box-shadow:0 -5px 22px #243b5a0c}
+
+/* Refined camera control — same dimensions and location, proper camera glyph */
+.camera-tool{display:grid;place-items:center}
+.camera-tool svg{width:19px;height:19px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.camera-tool:focus-visible,.install-app-button:focus-visible{outline:3px solid color-mix(in srgb,var(--cyan) 55%,transparent);outline-offset:2px}
+
+/* Home-screen install call-to-action */
+.install-app-button{
+  width:min(100%,390px);margin:24px auto 4px;padding:12px 15px;
+  display:flex;align-items:center;gap:12px;text-align:left;
+  border:1px solid color-mix(in srgb,var(--cyan) 42%,var(--line));
+  border-radius:15px;background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 15%,var(--surface)),var(--surface2));
+  color:var(--text);box-shadow:0 8px 24px #0002;
+}
+.install-app-button[hidden]{display:none!important}
+.install-app-button>svg{width:23px;height:23px;flex:none;fill:none;stroke:var(--cyan);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.install-app-button span:nth-child(2){display:grid;gap:1px;flex:1}
+.install-app-button b{font-size:12px;letter-spacing:.1px}
+.install-app-button small{font-size:10px;color:var(--muted)}
+.install-arrow{font-size:20px;color:var(--cyan)}
+:root[data-theme="light"] .install-app-button{box-shadow:0 8px 22px #24456b12;background:linear-gradient(110deg,#edf7ff,#fff)}
+@media(prefers-reduced-motion:no-preference){.install-app-button{transition:transform .18s,border-color .18s,box-shadow .18s}.install-app-button:active{transform:scale(.985)}}
