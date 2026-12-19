@@ -32,8 +32,6 @@ NEXUS AI is a personal multi-model AI assistant designed to bring conversations,
 
 Built with a modern interface and a flexible backend architecture, NEXUS AI connects multiple AI providers while providing account-based access and integrated Google Workspace capabilities.
 
-The goal is simple:
-
 One Workspace. Multiple AI Models. Smarter Productivity.
 
 ✨ Core Features
@@ -82,9 +80,7 @@ One Workspace. Multiple AI Models. Smarter Productivity.
 
 🎨 Personalization
 
-- Dark theme.
-- Light theme.
-- System theme.
+- Dark, Light and System themes.
 - Hindi, Hinglish and Indian English language detection.
 - Completion notifications.
 - Mobile-friendly interface.
@@ -107,7 +103,7 @@ One Workspace. Multiple AI Models. Smarter Productivity.
 </p><p align="center">
   <em>NEXUS AI — Chat, Voice and Connected Workspace</em>
 </p><p align="center">
-  <img src="1797666082733.jpg" alt="NEXUS AI — Artificial Intelligence Artwork" width="85%">
+  <img src="1797666082733.jpg" alt="NEXUS AI Artwork" width="85%">
 </p>---
 
 🛠️ Technology Stack
@@ -159,27 +155,24 @@ Ai2/
 
 <p align="center">
   <a href="https://shashwat0213.github.io/Ai2/">
-    <img src="https://img.shields.io/badge/LAUNCH_NEXUS_AI-OPEN_LIVE_WEBSITE-6557E8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch NEXUS AI">
+    <img src="https://img.shields.io/badge/🚀_LAUNCH_NEXUS_AI-OPEN_LIVE_WEBSITE-6557E8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch NEXUS AI">
   </a>
-</p>Live URL:
-https://shashwat0213.github.io/Ai2/
-
-📲 Install NEXUS AI — PWA
+</p>📲 Install NEXUS AI — PWA
 
 NEXUS AI can be installed as a Progressive Web App on supported browsers and devices.
 
 Android Installation
 
-1. Open NEXUS AI using Chrome.
+1. Open NEXUS AI in Chrome.
 2. Wait for the application to load.
-3. Tap the Install NEXUS AI button if it appears.
+3. Tap the Install NEXUS AI button if available.
 4. Alternatively, open Chrome's menu.
 5. Select Install app or Add to Home screen.
 6. Complete the installation.
 
 Desktop Installation
 
-1. Open the live NEXUS AI website.
+1. Open NEXUS AI in a supported browser.
 2. Use the browser's installation option.
 3. Follow the installation prompt.
 
@@ -197,9 +190,9 @@ A dedicated Android APK download will be announced when an official package is p
 
 <p align="center">
   <a href="https://github.com/Shashwat0213/Ai2/releases">
-    <img src="https://img.shields.io/badge/ANDROID_APK-COMING_SOON-777777?style=for-the-badge&logo=android&logoColor=white" alt="Android APK">
+    <img src="https://img.shields.io/badge/🤖_ANDROID_APK-COMING_SOON-777777?style=for-the-badge&logo=android&logoColor=white" alt="Android APK">
   </a>
-</p>Note: PWA installation and Android APK installation are two different methods. The APK download will become available through GitHub Releases when published.
+</p>PWA installation and Android APK installation are separate methods.
 
 ---
 
@@ -218,6 +211,22 @@ Security reminder: Never commit API keys, private OAuth credentials, service-acc
 
 ---
 
+⚙️ Backend Service
+
+<p align="center">
+  <a href="https://nexus-ai-c4e2.onrender.com">
+    <img src="https://img.shields.io/badge/⚙️_NEXUS_AI_BACKEND-OPEN_API_SERVICE-34495E?style=for-the-badge" alt="NEXUS AI Backend">
+  </a>
+</p>Backend API provides application services for:
+
+- Health checks.
+- AI model discovery.
+- Chat requests.
+- Google Workspace integrations.
+- MCP connections.
+
+---
+
 👨‍💻 Developer
 
 <p align="center">
@@ -228,22 +237,32 @@ Security reminder: Never commit API keys, private OAuth credentials, service-acc
   Creator & Developer of NEXUS AI
 </p><p align="center">
   <a href="https://github.com/Shashwat0213">
-    <img src="https://img.shields.io/badge/GitHub-Shashwat0213-181717?style=for-the-badge&logo=github" alt="GitHub Profile">
+    <img src="https://img.shields.io/badge/👨‍💻_DEVELOPER-GITHUB_PROFILE-181717?style=for-the-badge&logo=github" alt="Developer Profile">
   </a>
   <a href="https://github.com/Shashwat0213/Ai2">
-    <img src="https://img.shields.io/badge/PROJECT_REPOSITORY-Ai2-6557E8?style=for-the-badge&logo=github" alt="Repository">
+    <img src="https://img.shields.io/badge/📁_PROJECT_REPOSITORY-VIEW_SOURCE_CODE-6557E8?style=for-the-badge&logo=github" alt="Project Repository">
+  </a>
+  <a href="https://github.com/Shashwat0213/Ai2/releases">
+    <img src="https://img.shields.io/badge/📦_RELEASES-VIEW_RELEASES-2088FF?style=for-the-badge&logo=github" alt="Project Releases">
   </a>
 </p>---
 
-🔗 Important Links
+🔗 Quick Access
 
-Resource| Link
-Live Website| "Open NEXUS AI" (https://shashwat0213.github.io/Ai2/)
-GitHub Repository| "View Source Code" (https://github.com/Shashwat0213/Ai2)
-Developer Profile| "Shashwat0213" (https://github.com/Shashwat0213)
-Android Releases| "GitHub Releases" (https://github.com/Shashwat0213/Ai2/releases)
-
----
+<p align="center">
+  <a href="https://shashwat0213.github.io/Ai2/">
+    <img src="https://img.shields.io/badge/🌐_WEBSITE-OPEN-6557E8?style=for-the-badge" alt="Website">
+  </a>
+  <a href="https://shashwat0213.github.io/Ai2/">
+    <img src="https://img.shields.io/badge/📲_PWA-INSTALL-00A884?style=for-the-badge" alt="PWA">
+  </a>
+  <a href="https://github.com/Shashwat0213/Ai2">
+    <img src="https://img.shields.io/badge/💻_SOURCE-CODE-181717?style=for-the-badge" alt="Source Code">
+  </a>
+  <a href="https://github.com/Shashwat0213/Ai2/releases">
+    <img src="https://img.shields.io/badge/🤖_APK-RELEASES-777777?style=for-the-badge" alt="APK Releases">
+  </a>
+</p>---
 
 <p align="center">
   **NEXUS AI**
