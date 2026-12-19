@@ -16,7 +16,7 @@ const allowedOrigins = (process.env.FRONTEND_ORIGIN || "https://shashwat0213.git
 app.disable("x-powered-by");
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin(origin, callback) { if (!origin || allowedOrigins.includes(origin)) return callback(null, true); return callback(new Error("Origin not allowed by CORS")); } }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "12mb" }));
 app.use("/api/", rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
 
 let firebaseReady = false;
@@ -479,7 +479,8 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   const working = initialMessages.map(message => ({ ...message }));
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
-    const body = { model, messages: working, temperature: 0.7, max_tokens: 4096 };
+    const providerMessages=working.map(m=>{if(!m.attachments?.length)return {role:m.role,content:m.content};const content=[{type:"text",text:m.content||"Please analyse the attached file."},...m.attachments.map(a=>a.type==="text"?{type:"text",text:a.text}:{type:"image_url",image_url:a.image_url})];return {role:m.role,content};});
+    const body = { model, messages: providerMessages, temperature: 0.7, max_tokens: 4096 };
     if (allowTools) body.tools = modelToolDefinitions(mcpTools,workspaceTools);
     const headers = { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" };
     if (config.name === "openrouter") { headers["HTTP-Referer"] = process.env.SITE_URL || "https://shashwat0213.github.io/Ai2/"; headers["X-Title"] = "NEXUS AI"; }
@@ -510,7 +511,7 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
 async function runGeminiChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
-  const contents = initialMessages.map(item => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: item.content }] }));
+  const contents = initialMessages.map(item => { const parts=[{text:item.content||""}];for(const a of item.attachments||[]){if(a.type==="text")parts.push({text:String(a.text||"").slice(0,24000)});else if(a.type==="image_url"){const url=a.image_url?.url||"",m=url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);if(m)parts.push({inlineData:{mimeType:m[1],data:m[2]}});}}return {role:item.role==="assistant"?"model":"user",parts};});
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
     const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } };
@@ -542,8 +543,8 @@ app.post("/api/chat", requireAuth, async (req, res) => {
     const name = String(req.body?.provider || "").toLowerCase(), model = String(req.body?.model || ""), rawMessages = req.body?.messages;
     if (!model || model.length > 180) return res.status(400).json({ error: "Choose a valid model." });
     if (!Array.isArray(rawMessages) || !rawMessages.length || rawMessages.length > 40) return res.status(400).json({ error: "Conversation must contain 1–40 messages." });
-    const messages = rawMessages.map(item => ({ role: item.role === "assistant" ? "assistant" : "user", content: String(item.content || "").slice(0, 12000) }));
-    if (messages.some(item => !item.content.trim())) return res.status(400).json({ error: "Empty messages are not allowed." });
+    const messages = rawMessages.map(item => {const content=String(item.content||"").slice(0,12000);const attachments=Array.isArray(item.attachments)?item.attachments.slice(0,5).map(a=>{if(a.type==="text")return {type:"text",text:String(a.text||"").slice(0,24000)};if(a.type==="image_url"){const url=String(a.image_url?.url||"");if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url)||url.length>7*1024*1024)throw new Error("Invalid or oversized image attachment.");return {type:"image_url",image_url:{url}};}return null;}).filter(Boolean):[];return {role:item.role==="assistant"?"assistant":"user",content,attachments};});
+    if (messages.some(item => !item.content.trim() && !item.attachments.length)) return res.status(400).json({ error: "Empty messages are not allowed." });
     const config = providerConfig(name);
     const allowTools = req.body?.workspaceToolsEnabled === true;
     let mcpTools=[], workspaceTools=[];
