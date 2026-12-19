@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>NEXUS AI — Master Project Blueprint</title>
+<style>
+:root{--bg:#070b16;--panel:#101a2d;--panel2:#14223a;--line:#263b5d;--text:#eaf2ff;--muted:#9aacc8;--cyan:#55e6ff;--violet:#8d83ff;--green:#3bd6a0;--amber:#ffc66d;--red:#ff7e8d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#13264a 0,transparent 32%),var(--bg);color:var(--text);font:15px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--cyan);overflow-wrap:anywhere}header{padding:42px max(22px,calc((100% - 1100px)/2));border-bottom:1px solid var(--line);background:#080f20dd}
+.kicker{color:var(--cyan);letter-spacing:.18em;font-weight:800;font-size:12px}h1{font-size:clamp(32px,6vw,58px);line-height:1.05;margin:12px 0}h2{font-size:25px;margin:0 0 14px}h3{font-size:17px;margin:18px 0 8px;color:#cfeaff}p{margin:8px 0;color:#d4deef}.sub{color:var(--muted);max-width:800px}.meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}.pill{border:1px solid var(--line);background:var(--panel);padding:6px 11px;border-radius:30px;color:var(--muted);font-size:12px}
+.layout{max-width:1100px;margin:auto;padding:26px 20px 80px;display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px}
+nav{position:sticky;top:14px;align-self:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;max-height:calc(100vh - 28px);overflow:auto}nav b{display:block;color:var(--cyan);margin-bottom:8px}nav a{display:block;text-decoration:none;padding:5px 0;color:var(--muted);font-size:13px}
+main{min-width:0}.section{background:linear-gradient(145deg,#101a2c,#0c1424);border:1px solid var(--line);border-radius:18px;padding:23px;margin-bottom:18px;scroll-margin-top:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.card{background:var(--panel2);border:1px solid var(--line);padding:14px;border-radius:13px}.card small,.muted{color:var(--muted)}.label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--cyan);font-weight:800}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--cyan);font-weight:700}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{background:#07101e;padding:2px 5px;border-radius:5px;color:#a8eaff}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101e;border:1px solid var(--line);padding:14px;border-radius:12px;color:#d9e8ff}
+.status{display:inline-block;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}.verified{background:#103c35;color:#70f0c2}.partial{background:#493619;color:#ffd58b}.planned{background:#263451;color:#b6c9ff}.warning{border-left:3px solid var(--amber);padding:10px 13px;background:#33291955;color:#ffe0ad;margin:12px 0}.good{border-left:3px solid var(--green);padding:10px 13px;background:#10382d55;margin:12px 0}
+footer{color:var(--muted);text-align:center;padding:28px;font-size:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}nav{position:relative;top:0;max-height:none}nav div{columns:2}header{padding:30px 20px}.section{padding:18px}}
+</style>
+</head>
+<body>
+<header>
+<div class="kicker">PROJECT HANDOFF DOCUMENT · MASTER SPECIFICATION</div>
+<h1>NEXUS AI</h1>
+<p style="font-size:19px;color:#cceaff">Personal AI Assistant · Multi-provider Chat · Google Workspace · MCP · PWA</p>
+<p class="sub">A source-grounded handoff blueprint for an AI coding assistant. It records the current repository, deployed architecture, integrations, known limitations, requested improvements, and safe continuation rules. Treat verified source facts separately from historical notes and pending validation.</p>
+<div class="meta"><span class="pill">Owner / GitHub: Shashwat0213</span><span class="pill">Repository: Ai</span><span class="pill">Current source archive inspected: Ai2-main (2).zip</span><span class="pill">Blueprint revision: 1.0 · 19 Dec 2026</span></div>
+</header>
+<div class="layout">
+<nav><b>CONTENTS</b><div>
+<a href="#overview">1. Project overview</a><a href="#owner">2. Owner & identity</a><a href="#hosting">3. Hosting & URLs</a><a href="#firebase">4. Firebase</a><a href="#stack">5. Technology stack</a><a href="#files">6. File structure</a><a href="#frontend">7. Frontend / UX</a><a href="#ai">8. AI providers & models</a><a href="#voice">9. Voice assistant</a><a href="#workspace">10. Google Workspace</a><a href="#mcp">11. MCP connections</a><a href="#pwa">12. PWA / offline</a><a href="#security">13. Security</a><a href="#api">14. Backend API</a><a href="#env">15. Environment variables</a><a href="#features">16. Feature requirements</a><a href="#bugs">17. Known limits & QA</a><a href="#roadmap">18. Roadmap</a><a href="#rules">19. Instructions to next AI</a><a href="#unknown">20. Unknowns / confirm</a>
+</div></nav>
+<main>
+<section class="section" id="overview"><div class="label">01 · Overview</div><h2>Project overview</h2>
+<p><b>NEXUS AI</b> is a mobile-first personal AI workspace with account login, cloud chat history, multiple AI providers, model selection, voice interaction, Google Workspace read-only tools, an MCP-style tool gateway, external MCP server management, and installable PWA support.</p>
+<div class="grid">
+<div class="card"><div class="label">Frontend</div><b>GitHub Pages</b><br><small>Static HTML, CSS, browser JavaScript and PWA shell.</small></div>
+<div class="card"><div class="label">Backend</div><b>Render Web Service</b><br><small>Node.js / Express API, provider calls, OAuth and MCP gateway.</small></div>
+<div class="card"><div class="label">Identity & data</div><b>Firebase</b><br><small>Firebase Authentication and Cloud Firestore.</small></div>
+<div class="card"><div class="label">AI providers</div><b>Groq · OpenRouter · Gemini</b><br><small>Provider keys are intended to remain server-side.</small></div>
+</div>
+<p class="good"><b>Architecture rule:</b> Keep GitHub Pages + Render + Firebase as the current deployment arrangement. Do not migrate to Vercel or replace services unless the owner explicitly requests and approves a migration.</p>
+</section>
+<section class="section" id="owner"><div class="label">02 · Project owner</div><h2>Owner & identity</h2>
+<table><tr><th>Field</th><th>Known value</th><th>Confidence</th></tr>
+<tr><td>Project owner / maintainer</td><td>Shashwat Kumar (owner name supplied in prior project context)</td><td><span class="status verified">Known</span></td></tr>
+<tr><td>GitHub username</td><td><code>Shashwat0213</code></td><td><span class="status verified">Confirmed</span></td></tr>
+<tr><td>GitHub repository owner</td><td><code>Shashwat0213</code></td><td><span class="status verified">Confirmed</span></td></tr>
+<tr><td>Working style</td><td>Phone-first workflow; GitHub web editor and Render dashboard; prefers complete replaceable files / ZIP patches and clear step-by-step guidance.</td><td><span class="status verified">Project context</span></td></tr>
+<tr><td>Preferred response language</td><td>Hinglish in Latin script; technical identifiers and code remain English.</td><td><span class="status verified">Preference</span></td></tr></table>
+<p class="warning">Do not put the owner's private phone number, home address, date of birth, passwords, access tokens, or personal contact details in this technical handoff. They are not needed to build the project.</p>
+</section>
+<section class="section" id="hosting"><div class="label">03 · Deployment</div><h2>Hosting, repository & public URLs</h2>
+<table><tr><th>Service</th><th>Value</th><th>Role</th></tr>
+<tr><td>GitHub repository</td><td><a href="https://github.com/Shashwat0213/Ai">github.com/Shashwat0213/Ai</a></td><td>Source control; branch previously identified as <code>main</code>.</td></tr>
+<tr><td>GitHub Pages site</td><td><a href="https://shashwat0213.github.io/Ai2/">https://shashwat0213.github.io/Ai2/</a></td><td>Current URL stated in recent project context and README SITE_URL uses /Ai2/.</td></tr>
+<tr><td>Render service</td><td><a href="https://nexus-ai-c4e2.onrender.com">https://nexus-ai-c4e2.onrender.com</a></td><td>Node / Express backend.</td></tr>
+<tr><td>Render health/root</td><td><a href="https://nexus-ai-c4e2.onrender.com/">Backend root</a></td><td>Root route reports service identity/status; health endpoint is <code>/api/health</code>.</td></tr>
+<tr><td>Deploy platform</td><td>GitHub Pages + Render</td><td>Do not change without approval.</td></tr>
+<tr><td>Runtime</td><td>Node.js <code>&gt;=20</code></td><td>package.json engines field.</td></tr>
+<tr><td>Build command</td><td><code>npm install</code></td><td>Render build.</td></tr>
+<tr><td>Start command</td><td><code>npm start</code> → <code>node server.js</code></td><td>Render start.</td></tr></table>
+<p class="warning">Earlier discussions also mentioned a frontend path ending in <code>/Ai/</code>. The uploaded README and <code>.env.example</code> point to <code>/Ai2/</code>. Verify the live GitHub Pages Settings → Pages URL before changing OAuth origins or frontend constants. Do not assume both paths are active.</p>
+</section>
+<section class="section" id="firebase"><div class="label">04 · Firebase</div><h2>Firebase project & data</h2>
+<table><tr><th>Setting</th><th>Value from uploaded source</th></tr>
+<tr><td>Firebase Project ID</td><td><code>workflow-709b0</code></td></tr>
+<tr><td>Auth domain</td><td><code>workflow-709b0.firebaseapp.com</code></td></tr>
+<tr><td>Storage bucket</td><td><code>workflow-709b0.firebasestorage.app</code></td></tr>
+<tr><td>Messaging sender ID</td><td><code>95805617611</code></td></tr>
+<tr><td>Firebase SDK</td><td>Web SDK <code>10.14.1</code> (modular imports)</td></tr>
+<tr><td>Authentication methods in UI</td><td>Email/password, Google sign-in, password reset, create account, sign out.</td></tr>
+<tr><td>Database</td><td>Cloud Firestore</td></tr>
+<tr><td>Chat collection path</td><td><code>users/{uid}/chats/{chatId}</code></td></tr>
+<tr><td>Chat list</td><td>Most recent 50 chats are queried by <code>updatedAt</code>.</td></tr>
+</table>
+<h3>Firestore rules in uploaded archive</h3><pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/chats/{chatId} {
+      allow read, delete: if request.auth != null
+        &amp;&amp; request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        &amp;&amp; request.auth.uid == userId
+        &amp;&amp; request.resource.data.keys().hasOnly([
+          'title','messages','provider','model','createdAt','updatedAt'
+        ])
+        &amp;&amp; request.resource.data.title is string
+        &amp;&amp; request.resource.data.title.size() &lt;= 100
+        &amp;&amp; request.resource.data.messages is list
+        &amp;&amp; request.resource.data.messages.size() &lt;= 80;
+    }
+  }
+}</pre>
+<p class="warning">The frontend Firebase web config is client-side configuration, not an admin credential. Never copy Firebase Admin service-account JSON, private keys, or API provider secrets into browser code or this blueprint.</p>
+</section>
+<section class="section" id="stack"><div class="label">05 · Technology</div><h2>Technology stack</h2>
+<table><tr><th>Layer</th><th>Technology / dependency</th><th>Purpose</th></tr>
+<tr><td>Frontend</td><td>HTML5, CSS3, Vanilla JavaScript ES modules</td><td>Responsive app UI and client logic.</td></tr>
+<tr><td>Firebase client</td><td><code>firebase</code> CDN modules v10.14.1</td><td>Authentication and Firestore.</td></tr>
+<tr><td>Backend</td><td>Node.js, Express 4.21.2</td><td>API server.</td></tr>
+<tr><td>Security middleware</td><td>Helmet 8.0.0, CORS 2.8.5, express-rate-limit 7.5.0</td><td>HTTP hardening, cross-origin policy, basic rate limiting.</td></tr>
+<tr><td>Environment</td><td>dotenv 16.4.7</td><td>Local environment variables.</td></tr>
+<tr><td>Firebase Admin</td><td>firebase-admin 13.0.2</td><td>Verify Firebase ID tokens and access Firestore server-side.</td></tr>
+<tr><td>Google APIs</td><td>googleapis 144.0.0</td><td>Google OAuth, Gmail, Calendar, Drive APIs.</td></tr>
+<tr><td>Voice</td><td>Browser Web Speech APIs</td><td>SpeechRecognition and SpeechSynthesis where supported.</td></tr>
+<tr><td>PWA</td><td>Web App Manifest + Service Worker</td><td>Installability and app-shell caching.</td></tr></table>
+<p>Package metadata in the uploaded archive: <code>nexus-ai-backend</code>, version <code>3.1.0</code>, private package, module type, start script <code>node server.js</code>, dev script <code>node --watch server.js</code>.</p>
+</section>
+<section class="section" id="files"><div class="label">06 · Source tree</div><h2>Uploaded source archive file structure</h2>
+<pre>Ai2-main/
+├── .env.example
+├── 1797474570099.png
+├── README.md
+├── app.js
+├── firestore.rules
+├── index.html
+├── manifest.webmanifest
+├── package.json
+├── public/
+│   └── index.html
+├── server.js
+└── style.css
+└── sw.js</pre>
+<table><tr><th>File</th><th>Responsibility</th></tr>
+<tr><td><code>index.html</code></td><td>Canonical root frontend: auth screen, chat, connections, voice, settings, composer and navigation.</td></tr>
+<tr><td><code>public/index.html</code></td><td>Second frontend copy. README says root files are canonical; keep copies synchronized if publishing public folder.</td></tr>
+<tr><td><code>app.js</code></td><td>Firebase client initialization, auth, Firestore chat, API calls, model selection, themes, voice, Google Workspace and MCP UI logic.</td></tr>
+<tr><td><code>style.css</code></td><td>Frontend design system, responsive layout, screens, components, themes.</td></tr>
+<tr><td><code>server.js</code></td><td>Express backend, provider proxy, Firebase Admin, Google OAuth/workspace routes, MCP manager.</td></tr>
+<tr><td><code>manifest.webmanifest</code></td><td>PWA name, icon, start URL, scope, display mode and colors.</td></tr>
+<tr><td><code>sw.js</code></td><td>App shell cache, navigation/network strategy and notification click handler.</td></tr>
+<tr><td><code>1797474570099.png</code></td><td>Current app icon image referenced by manifest and favicon.</td></tr>
+<tr><td><code>firestore.rules</code></td><td>Per-user chat data access rules.</td></tr>
+<tr><td><code>.env.example</code></td><td>Names and examples of server environment variables; contains placeholders, not live secrets.</td></tr>
+<tr><td><code>README.md</code></td><td>Deployment, OAuth and integration notes.</td></tr></table>
+<p>Uploaded archive contains 14 ZIP entries including directory entries. Root <code>index.html</code> is 14,935 bytes; <code>app.js</code> 45,983 bytes; <code>server.js</code> 46,849 bytes; <code>style.css</code> 23,320 bytes; <code>sw.js</code> 1,564 bytes at time of inspection.</p>
+</section>
+<section class="section" id="frontend"><div class="label">07 · Frontend</div><h2>Frontend screens & interface</h2>
+<h3>Authentication</h3><ul><li>Welcome back / create account switch.</li><li>Email + password sign-in and registration; minimum password length 6 in HTML.</li><li>Google sign-in button.</li><li>Forgot password flow.</li><li>Profile name/photo and sign out.</li></ul>
+<h3>Main navigation</h3><ul><li><b>Chat:</b> home greeting, quick actions, message thread, composer.</li><li><b>Connections:</b> Google account connection, Gmail, Calendar, Drive permissions and tool UI, external MCP server manager.</li><li><b>Voice:</b> voice assistant page, start/stop listening, language selector and voice replies toggle.</li><li><b>More:</b> profile and AI settings.</li></ul>
+<h3>Chat home & composer</h3><ul><li>Welcome headline: “YOUR AI WORKSPACE”, personalized greeting and prompt suggestion cards.</li><li>Quick actions: Search web, Write email, Plan a task, Explain topic.</li><li>Composer: attachment button, file input, camera capture input, prompt text area, microphone button, send button.</li><li>Current composer accepts images, PDF, TXT, MD and CSV; camera capture uses <code>capture="environment"</code>.</li><li>Current camera trigger glyph in source is a square-like symbol; user requests replacing only the icon with a clean compact camera SVG, preserving button dimensions and position.</li></ul>
+<h3>Visual design direction</h3><p>Premium dark navy base, cyan highlights, restrained violet accent, rounded panels, clear contrast and app-like mobile navigation. Maintain the existing layout unless a specific change is requested.</p>
+</section>
+<section class="section" id="ai"><div class="label">08 · AI providers & models</div><h2>Provider and model system</h2>
+<ul><li>Provider selector: Groq, OpenRouter, Gemini.</li><li>Model list loaded dynamically from backend <code>/api/models/:provider</code>.</li><li>Selected model is stored in preferences per provider (the code uses <code>nexus.preferences.v1</code>).</li><li>Model behaviour: Manual (keep selection) or Auto switch for task.</li><li>Model group options in current HTML: All available models, Useful / featured models, Vision-capable (provider model IDs).</li><li>Task model selection heuristics exist for vision, coding and reasoning categories. Heuristic model-ID matching is not a guaranteed benchmark or verified capability catalogue.</li><li>Chat requests are proxied through Render; provider API keys should never be exposed to the browser.</li><li>Provider keys can incur charges or have rate/free-tier limits depending on provider account and model.</li></ul>
+<h3>Language response policy in current app code</h3><ul><li>Devanagari text → reply in natural Hindi using Devanagari.</li><li>Common Romanized Hindi words → reply in Hinglish using Latin script.</li><li>Otherwise → Indian English.</li></ul>
+<p class="warning">Auto-language detection is currently a lightweight text heuristic, not a full language-identification model. Validate mixed-language and short-message cases.</p>
+</section>
+<section class="section" id="voice"><div class="label">09 · Voice assistant</div><h2>Voice features</h2>
+<ul><li>Separate Voice Assistant page with Start listening / Stop listening.</li><li>Voice language options: Hindi (<code>hi-IN</code>), English India (<code>en-IN</code>), English US (<code>en-US</code>).</li><li>Voice replies are explicitly controlled and default off in current preference initialization.</li><li>Composer mic button sends recognized speech into the chat prompt flow.</li><li>Browser Web Speech APIs are used; support and Hinglish recognition accuracy vary by browser/device.</li><li>README states microphone audio is not sent to the NEXUS Render API by the voice recognition feature; recognition may use browser/device speech service.</li></ul>
+<h3>Wake word</h3><p>Settings includes a “Hey NEXUS (while app is open)” toggle. It is not an always-on native wake-word service.</p>
+<p class="warning"><b>Important platform limit:</b> a PWA/mobile browser cannot reliably keep microphone recognition running when the app is closed, suspended or the phone is locked. True always-on wake-word support requires a native Android foreground-service architecture, explicit microphone permissions and platform policy review. Never claim the current PWA supports always-on background wake word.</p>
+</section>
+<section class="section" id="workspace"><div class="label">10 · Google Workspace</div><h2>Google account integration</h2>
+<p>Current uploaded README documents OAuth integration for Gmail, Calendar and Drive using read-only scopes. Google tokens remain server-side and are encrypted before storage in the signed-in user's private Firestore integration document.</p>
+<table><tr><th>Service</th><th>Current registered capability</th><th>Permission</th></tr>
+<tr><td>Gmail</td><td><code>gmail.search</code>, <code>gmail.get</code></td><td>Search and read message content (bounded preview/body).</td></tr>
+<tr><td>Calendar</td><td><code>calendar.list</code></td><td>List upcoming events in 7/14/30 day windows.</td></tr>
+<tr><td>Drive</td><td><code>drive.search</code>, <code>drive.preview</code></td><td>Search metadata; preview Google Docs and text/plain only.</td></tr></table>
+<p>Requested OAuth scopes from README: <code>openid</code>, <code>email</code>, <code>gmail.readonly</code>, <code>calendar.events.readonly</code>, <code>drive.readonly</code>.</p>
+<p><b>Not registered:</b> send email, create/edit/delete calendar events, edit/delete Drive files. Write operations are explicitly outside current release; any future write action must be separately allowlisted and require explicit per-action user confirmation.</p>
+<p>Workspace tools are opt-in per chat message via a checkbox; off by default and resets after each message. The selected model/provider must support function calling for tool use. Google services have independent app-level permission toggles.</p>
+</section>
+<section class="section" id="mcp"><div class="label">11 · MCP</div><h2>MCP-style gateway & external MCP manager</h2>
+<ul><li><code>POST /api/mcp</code> exposes a limited JSON-RPC <code>tools/list</code> and <code>tools/call</code> surface for the in-app Google Workspace gateway.</li><li>README explicitly says this is <b>not</b> a standalone fully transport-compliant MCP Streamable HTTP server.</li><li>External MCP manager UI can connect compatible HTTPS Streamable HTTP MCP endpoints.</li><li>Connection fields: connection name, endpoint URL, optional bearer token.</li><li>Backend routes: list servers, add server, refresh/discover tools, call a tool, delete server.</li><li>Bearer tokens are intended to be encrypted at rest using <code>GOOGLE_TOKEN_ENCRYPTION_KEY</code>; secrets must never be rendered into frontend code.</li></ul>
+<p class="warning">Treat external MCP endpoints and tool descriptions as untrusted. Validate endpoint URLs, block private/internal network destinations and metadata IPs, apply timeouts, tool allowlists and user confirmation for consequential actions. Review SSRF protections in server.js before public release.</p>
+</section>
+<section class="section" id="pwa"><div class="label">12 · PWA</div><h2>Installability, manifest & service worker</h2>
+<table><tr><th>Manifest field</th><th>Current value</th></tr><tr><td>Name</td><td>NEXUS AI Multi-model Workspace</td></tr><tr><td>Short name</td><td>NEXUS AI</td></tr><tr><td>Start URL</td><td><code>./</code></td></tr><tr><td>Scope</td><td><code>./</code></td></tr><tr><td>Display</td><td><code>standalone</code></td></tr><tr><td>Orientation</td><td><code>portrait</code></td></tr><tr><td>Theme/background</td><td><code>#080d19</code></td></tr><tr><td>Icon</td><td><code>1797474570099.png</code> used for 192 and 512 declarations.</td></tr></table>
+<p>Service worker cache name in uploaded source: <code>nexus-shell-v8</code>. Shell list includes root, index, CSS, app JS, manifest and icon. Navigation/HTML/JS/CSS uses network-first with cached fallback; other same-origin GET assets use cache-first. API paths are excluded. Notification click handler focuses an open client or opens the app.</p>
+<h3>Requested install UX improvement</h3><ul><li>Add a home-screen “Install NEXUS AI” button.</li><li>Use <code>beforeinstallprompt</code> to show and trigger native install prompt when browser supports it.</li><li>Hide button after <code>appinstalled</code>.</li><li>Detect already-installed display mode (<code>standalone</code> / supported iOS equivalent) and hide button.</li><li>Do not show a fake install success state when browser does not provide install prompt.</li></ul>
+<h3>Requested social link preview</h3><ul><li>Create branded landscape preview image, recommended 1200×630.</li><li>Add Open Graph: <code>og:title</code>, <code>og:description</code>, <code>og:image</code>, <code>og:url</code>, <code>og:type</code>.</li><li>Add Twitter/X card metadata (<code>summary_large_image</code>).</li><li>Use absolute canonical image and site URLs.</li><li>Ensure GitHub Pages serves the preview image with public access; social crawlers may not execute JavaScript, so tags must be in initial HTML head.</li></ul>
+</section>
+<section class="section" id="security"><div class="label">13 · Security</div><h2>Security model & non-negotiable rules</h2>
+<ul><li>Provider keys, Google client secret, OAuth tokens, Firebase Admin service account and encryption keys stay in Render environment variables only.</li><li>Firebase ID tokens are required for protected Workspace and MCP routes; verify every request server-side.</li><li>Google OAuth access/refresh tokens are encrypted with AES-256-GCM before Firestore persistence.</li><li>Use exact CORS allowlist for GitHub Pages origin; do not use wildcard CORS with credentials.</li><li>Use Helmet, request validation, rate limits, response size caps and safe error messages.</li><li>Never log raw credentials, OAuth tokens, bearer tokens, private keys or sensitive user content.</li><li>Do not commit .env or service account JSON. .env.example contains placeholders only.</li><li>README notes basic IP rate limiting and says production requires stronger authentication/quotas/abuse monitoring.</li></ul>
+<p class="warning">README explicitly warns that API keys pasted into earlier chat/code should be revoked and replaced. If any real provider key or private credential was ever committed or shared, rotate it at the provider and update Render. Do not copy secret values into this blueprint.</p>
+</section>
+<section class="section" id="api"><div class="label">14 · Backend API</div><h2>Routes found in uploaded server.js</h2>
+<table><tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+<tr><td>GET</td><td><code>/</code></td><td>Backend root/status response.</td></tr>
+<tr><td>GET</td><td><code>/api/health</code></td><td>Health check.</td></tr>
+<tr><td>GET</td><td><code>/api/models/:provider</code></td><td>Load models for Groq/OpenRouter/Gemini provider.</td></tr>
+<tr><td>POST</td><td><code>/api/chat</code></td><td>AI chat/provider proxy and optional tools flow.</td></tr>
+<tr><td>POST</td><td><code>/api/google/oauth/start</code></td><td>Start Google OAuth.</td></tr>
+<tr><td>GET</td><td><code>/api/google/oauth/callback</code></td><td>OAuth callback.</td></tr>
+<tr><td>GET</td><td><code>/api/google/status</code></td><td>Google connection status.</td></tr>
+<tr><td>DELETE</td><td><code>/api/google/disconnect</code></td><td>Disconnect/revoke Google connection.</td></tr>
+<tr><td>GET</td><td><code>/api/google/permissions</code></td><td>Read app-level service permissions.</td></tr>
+<tr><td>PUT</td><td><code>/api/google/permissions</code></td><td>Update app-level service permissions.</td></tr>
+<tr><td>GET</td><td><code>/api/workspace/tools</code></td><td>Discover available Workspace tools.</td></tr>
+<tr><td>POST</td><td><code>/api/workspace/execute</code></td><td>Execute allowlisted Workspace tool.</td></tr>
+<tr><td>POST</td><td><code>/api/mcp</code></td><td>Limited JSON-RPC tools/list and tools/call.</td></tr>
+<tr><td>GET</td><td><code>/api/mcp/servers</code></td><td>List saved external MCP servers.</td></tr>
+<tr><td>POST</td><td><code>/api/mcp/servers</code></td><td>Add external MCP server.</td></tr>
+<tr><td>POST</td><td><code>/api/mcp/servers/:id/refresh</code></td><td>Refresh/discover server tools.</td></tr>
+<tr><td>POST</td><td><code>/api/mcp/servers/:id/call</code></td><td>Call discovered external MCP tool.</td></tr>
+<tr><td>DELETE</td><td><code>/api/mcp/servers/:id</code></td><td>Remove external MCP server.</td></tr></table>
+</section>
+<section class="section" id="env"><div class="label">15 · Deployment config</div><h2>Render environment variables</h2>
+<p>Variable names were found in <code>.env.example</code> and <code>server.js</code>. Actual values must be obtained from the owner's Render dashboard or provider consoles; this document intentionally contains no secret values.</p>
+<table><tr><th>Variable</th><th>Purpose / notes</th></tr>
+<tr><td><code>PORT</code></td><td>Render-provided port; fallback 10000.</td></tr>
+<tr><td><code>FRONTEND_ORIGIN</code></td><td>Exact GitHub Pages origin (scheme + host only; no repository path).</td></tr>
+<tr><td><code>SITE_URL</code></td><td>Canonical public frontend URL.</td></tr>
+<tr><td><code>FRONTEND_URL</code></td><td>Frontend URL used in Google OAuth flow.</td></tr>
+<tr><td><code>FIREBASE_PROJECT_ID</code></td><td>Firebase project ID: <code>workflow-709b0</code>.</td></tr>
+<tr><td><code>FIREBASE_SERVICE_ACCOUNT_JSON</code></td><td>Firebase Admin service account JSON, secret.</td></tr>
+<tr><td><code>FIREBASE_SERVICE_ACCOUNT_BASE64</code></td><td>Alternative encoded service-account configuration, secret.</td></tr>
+<tr><td><code>GROQ_API_KEY</code></td><td>Groq provider secret.</td></tr>
+<tr><td><code>OPENROUTER_API_KEY</code></td><td>OpenRouter provider secret.</td></tr>
+<tr><td><code>GEMINI_API_KEY</code></td><td>Gemini provider secret.</td></tr>
+<tr><td><code>GOOGLE_CLIENT_ID</code></td><td>Google OAuth Web Client ID.</td></tr>
+<tr><td><code>GOOGLE_CLIENT_SECRET</code></td><td>Google OAuth secret.</td></tr>
+<tr><td><code>GOOGLE_REDIRECT_URI</code></td><td>Expected callback: <code>https://nexus-ai-c4e2.onrender.com/api/google/oauth/callback</code>.</td></tr>
+<tr><td><code>GOOGLE_OAUTH_STATE_SECRET</code></td><td>Long random OAuth state-signing secret (32+ chars recommended by README).</td></tr>
+<tr><td><code>GOOGLE_TOKEN_ENCRYPTION_KEY</code></td><td>32-byte key encoded as 64 hex chars for AES-256-GCM and external MCP token encryption.</td></tr></table>
+<p class="warning">Never paste real values into GitHub, HTML, JavaScript, README, screenshots or AI prompts. Keep secrets in Render Environment settings. The example file is a template only.</p>
+</section>
+<section class="section" id="features"><div class="label">16 · Requested product requirements</div><h2>Owner's feature requests & acceptance criteria</h2>
+<table><tr><th>Request</th><th>Acceptance criteria</th><th>Status</th></tr>
+<tr><td>Image and camera support</td><td>Choose image from gallery or capture from camera; image sent to vision-capable selected provider; maintain composer position and compact control sizing.</td><td><span class="status partial">Source support present; live test pending</span></td></tr>
+<tr><td>File attachments</td><td>Support PDF, TXT, MD, CSV and images with size/count limits and clear errors.</td><td><span class="status partial">Present in recent project patch/context; verify exact latest source</span></td></tr>
+<tr><td>Composer microphone</td><td>Small mic button inside composer, no layout shift; recognized text goes into prompt/send flow.</td><td><span class="status partial">Present in uploaded HTML</span></td></tr>
+<tr><td>Hey NEXUS</td><td>Wake-word toggle while page is open; explain browser restrictions honestly.</td><td><span class="status partial">Toggle exists; verify full runtime behavior</span></td></tr>
+<tr><td>Manual model lock</td><td>When Manual is selected, never silently replace user's chosen model.</td><td><span class="status partial">Preference and model mode code present; test provider changes</span></td></tr>
+<tr><td>Model groups</td><td>All, featured/useful and vision categories; capability claims must be verified from provider metadata.</td><td><span class="status partial">UI present; classification heuristic</span></td></tr>
+<tr><td>Task-based auto model</td><td>Optional task routing for vision, coding, reasoning; manual mode takes precedence.</td><td><span class="status partial">Heuristic exists; needs QA</span></td></tr>
+<tr><td>Professional themes</td><td>Dark, Light, System; every page, modal, input, dropdown, card and navigation surface uses coherent tokens; no black/white mismatched patches.</td><td><span class="status partial">Theme selector and theme logic present; owner reports incomplete visual consistency</span></td></tr>
+<tr><td>Camera icon refinement</td><td>Replace only glyph with clean SVG camera icon; preserve current position, size, padding and hit target.</td><td><span class="status planned">Requested</span></td></tr>
+<tr><td>Completion notifications</td><td>Notify when task completes while app is backgrounded; distinguish local notification from true push.</td><td><span class="status partial">Notification preference exists; remote push not confirmed</span></td></tr>
+<tr><td>Automatic language response</td><td>Hindi Devanagari, Hinglish Latin script, Indian English according to input.</td><td><span class="status partial">Heuristic code present</span></td></tr>
+<tr><td>Social preview image</td><td>1200×630 branded image, OG + Twitter metadata in initial HTML head; absolute image URL.</td><td><span class="status planned">Requested; verify deployed files</span></td></tr>
+<tr><td>Home install button</td><td>Show when install prompt is available; hide after installed or already in standalone mode.</td><td><span class="status planned">Requested; verify deployed files</span></td></tr>
+<tr><td>Minor bug cleanup</td><td>Audit toggles, theme, responsive UI, JS console/network errors, service worker cache and auth flows.</td><td><span class="status partial">Requested; live device testing pending</span></td></tr>
+</table>
+</section>
+<section class="section" id="bugs"><div class="label">17 · Known limitations & QA</div><h2>Known limitations, risks & test checklist</h2>
+<ul><li>Uploaded README calls current release 3.1.0; prior conversation referred to later feature patch names. Confirm exact deployed commit before describing a feature as live.</li><li>Uploaded <code>sw.js</code> cache is <code>nexus-shell-v8</code>; force-refresh / cache invalidation must be tested after deployment.</li><li>Current themes have a selector and application logic, but owner reports some areas remain black/white inconsistent. Audit CSS variables and all component states, including native select/options, dialogs, hidden sections and browser autofill.</li><li>Google Workspace code is prepared; actual OAuth consent, redirect URI, APIs, Render secrets and account authorization must be tested in the owner's accounts.</li><li>README reports read-only Workspace access. Do not implement send/write/delete capabilities without explicit owner approval and confirmation UI.</li><li>Voice and wake word rely on browser APIs and are device/browser dependent.</li><li>True remote push notifications require push subscription storage, VAPID keys and server-side sender; local service-worker notifications are not equivalent.</li><li>Image-only scanned PDFs require OCR; do not promise OCR unless implemented and tested.</li><li>External MCP requires security review (SSRF, endpoint validation, timeouts, response limits and tool confirmation).</li></ul>
+<h3>Required regression test plan</h3>
+<ol><li>Sign up, sign in, Google sign-in, password reset and sign out.</li><li>Verify each user can only read/write their own chat path.</li><li>Load provider model lists; switch provider; manually select a model; send messages; reload and verify selection persists.</li><li>Test auto-model mode separately for text, code, reasoning and vision; verify no silent manual-mode replacement.</li><li>Test Hindi, Hinglish Latin and Indian English replies.</li><li>Test camera capture, gallery upload, PDF/text attachments, limits and unsupported files.</li><li>Test all themes on Chat, Connections, Voice, More, settings, modals, inputs, selects, toasts and mobile nav.</li><li>Test composer mic and Voice page on Android Chrome; verify permission denial and unsupported-browser fallback.</li><li>Test Google OAuth, Gmail search/read, Calendar 7/14/30 days, Drive search/preview, permission toggles and disconnect.</li><li>Test external MCP add, discover, call, refresh and delete with a safe test server only.</li><li>Test PWA install, already-installed state, offline shell and cache update.</li><li>Test social preview using external preview debuggers after public deployment.</li><li>Inspect browser console, Render logs, CORS, API status and network failures.</li></ol>
+</section>
+<section class="section" id="roadmap"><div class="label">18 · Roadmap</div><h2>Recommended work order</h2>
+<ol><li><b>Baseline:</b> confirm live GitHub Pages URL, current commit, Render service, health response and Firebase project.</li><li><b>UI stabilization:</b> fix global theme tokens and all surfaces; preserve layout; replace camera glyph with compact SVG.</li><li><b>Install UX:</b> implement install button lifecycle and installed-state detection.</li><li><b>Social preview:</b> create 1200×630 branded image and OG/Twitter tags in both root and public HTML copies.</li><li><b>Functional QA:</b> auth, chat, model manual/auto modes, attachments, mic, notifications and language handling.</li><li><b>Google Workspace:</b> verify consent screen, APIs, redirect, tokens and read-only operations end-to-end.</li><li><b>MCP security:</b> review external server validation and tool execution guardrails.</li><li><b>Release:</b> bump service worker cache version, deploy, clear/update PWA cache, test on user's Android device, record commit and test results.</li><li><b>Future native app:</b> consider native Android companion only if true background wake-word listening is still required.</li></ol>
+</section>
+<section class="section" id="rules"><div class="label">19 · Handoff instructions</div><h2>Instructions for the next AI coding assistant</h2>
+<ol><li>Read this entire blueprint and inspect the actual latest ZIP/repository before editing. This document is a handoff map, not a substitute for source code.</li><li>Preserve the current architecture: GitHub Pages frontend, Render backend, Firebase Auth/Firestore, Groq/OpenRouter/Gemini, Google Workspace and MCP integrations.</li><li>Do not migrate hosting or change project identity without explicit permission.</li><li>Do not remove working features to simplify code. Avoid broad rewrites when a targeted fix is sufficient.</li><li>Keep root <code>index.html</code> and <code>public/index.html</code> synchronized when both are maintained.</li><li>Do not expose secrets, service-account JSON, OAuth tokens, provider keys or private encryption keys.</li><li>Do not claim live integration success based only on syntax checks. Clearly separate static checks from deployed end-to-end tests.</li><li>For code delivery, provide complete replaceable files or one ZIP containing only necessary changed/new files, with exact destination paths and deployment steps suitable for phone use.</li><li>After changes, run syntax checks, JSON/manifest validation, ZIP integrity check and relevant static tests. List any untested live behavior.</li><li>Keep the interface mobile-first, premium and consistent. The owner wants compact controls and precise placement preserved unless explicitly asked to redesign.</li><li>Manual model selection must remain authoritative when Manual mode is active. Auto-routing is opt-in.</li><li>Workspace actions remain read-only unless a future release is explicitly authorized and protected by per-action confirmation.</li></ol>
+</section>
+<section class="section" id="unknown"><div class="label">20 · Open questions / unknowns</div><h2>Do not invent these details</h2>
+<ul><li>Current exact Render service dashboard name/ID and region: URL is known; dashboard metadata was not present in uploaded source.</li><li>Current GitHub Pages source branch/folder setting and latest deployed commit hash: verify in GitHub.</li><li>Firebase Authentication enabled providers and authorized domains: verify in Firebase Console; code supports email/password and Google UI.</li><li>Google Cloud project display name, OAuth publishing status, consent-screen verification and enabled API list: verify in Google Cloud Console.</li><li>Whether all Render environment variables are currently populated and valid: verify in Render dashboard; never print values.</li><li>Whether Gmail, Calendar and Drive are live-authorized for the owner's account: test safely.</li><li>Whether external MCP servers are currently connected: inspect authenticated app state.</li><li>Whether latest preview image and install button code have already been deployed: inspect current repository/commit and live site.</li><li>Exact current live theme bugs and browser/device reproduction steps: obtain screenshots and console/network logs.</li></ul>
+<p class="good"><b>Source of truth:</b> the most recent repository commit and Render environment configuration determine what is deployed. This blueprint records the latest uploaded source archive plus project decisions from prior work; reconcile it with live deployment before making destructive changes.</p>
+</section>
+</main>
+</div>
+<footer>NEXUS AI · Master Project Blueprint · Prepared from the uploaded Ai2-main (2).zip and available project history · Never store credentials in this document.</footer>
+</body></html>
