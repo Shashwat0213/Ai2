@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "NEXUS AI Multi-model Workspace",
+  "name": "NEXUS AI \u2014 Personal AI Assistant",
   "short_name": "NEXUS AI",
-  "description": "Your personal multi-model AI workspace with cloud chat history",
+  "description": "Your personal AI workspace for chat, voice and connected tools.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,7 +10,17 @@
   "background_color": "#080d19",
   "theme_color": "#080d19",
   "icons": [
-    { "src": "./1797474570099.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./1797474570099.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "./1797474570099.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./1797474570099.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
