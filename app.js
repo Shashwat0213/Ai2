@@ -28,7 +28,15 @@ function getPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||"{}")}
 function savePrefs(patch){localStorage.setItem(PREF_KEY,JSON.stringify({...getPrefs(),...patch}));}
 function detectReplyLanguage(text){if(!$("autoLanguage")?.checked)return "";const latinHindi=/\b(haan|hai|hain|kya|kaise|ka|ki|ke|mera|meri|mujhe|aap|tum|kar|karo|chahiye|nahi|nahin|bhejo|dikhao|batao|wala|wali)\b/i.test(text);const devanagari=/[\u0900-\u097F]/.test(text);if(devanagari)return "Reply in natural Hindi using Devanagari script.";if(latinHindi)return "Reply in natural Hinglish (Hindi mixed with English, written in Latin script).";return "Reply in Indian English.";}
 function modelIsVision(id){return /(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i.test(id||"");}
-function chooseTaskModel(text,hasImage){const t=(text||"").toLowerCase();const tests=hasImage?/(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i:/(code|coding|program|debug|javascript|python|html|css|typescript)/i.test(t)?/(coder|code|codestral|deepseek-coder|qwen.*coder)/i:/(reason|reasoning|think|math|prove|logic|complex)/i.test(t)?/(reason|thinking|r1|o1|o3|qwq)/i:null;if(!tests)return null;return allModels.find(x=>tests.test(x.id))?.id||null;}
+function chooseTaskModel(text,hasImage){
+  const t=(text||"").toLowerCase();
+  let pattern=null;
+  if(hasImage) pattern=/(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i;
+  else if(/\\b(code|coding|program|debug|javascript|python|html|css|typescript)\\b/i.test(t)) pattern=/(coder|code|codestral|deepseek-coder|qwen.*coder)/i;
+  else if(/\\b(reason|reasoning|think|math|prove|logic|complex)\\b/i.test(t)) pattern=/(reason|thinking|r1|o1|o3|qwq)/i;
+  if(!pattern)return null;
+  return allModels.find(x=>pattern.test(x.id))?.id||null;
+}
 function featuredModel(id){return /(llama|gemma|qwen|deepseek|nemotron|mistral|gemini|gpt-oss)/i.test(id||"");}
 function applyTheme(mode){const chosen=mode==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;document.documentElement.dataset.theme=chosen;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=chosen==="light"?"#f3f6fc":"#070b18";}
 function initPreferences(){const p=getPrefs();if(p.provider&&[...$("provider").options].some(o=>o.value===p.provider))$("provider").value=p.provider;$("themeMode").value=p.theme||"dark";applyTheme($("themeMode").value);$("modelMode").value=p.modelMode||"manual";$("modelGroup").value=p.modelGroup||"all";$("autoLanguage").checked=p.autoLanguage!==false;$("notifyDone").checked=p.notifyDone===true;$("wakeWord").checked=false;voiceOutputEnabled=p.voiceOutput===true;$("voiceOutput").textContent=voiceOutputEnabled?"🔊 Voice replies on":"🔇 Voice replies off";$("voiceOutput").setAttribute("aria-pressed",String(voiceOutputEnabled));}
@@ -205,6 +213,8 @@ $("model").addEventListener("change",()=>savePrefs({models:{...(getPrefs().model
 $("modelGroup").addEventListener("change",()=>{savePrefs({modelGroup:$("modelGroup").value});renderModelOptions(getPrefs().models?.[$("provider").value]||"");});
 $("modelMode").addEventListener("change",()=>savePrefs({modelMode:$("modelMode").value}));
 $("themeMode").addEventListener("change",()=>{savePrefs({theme:$("themeMode").value});applyTheme($("themeMode").value);});
+const systemThemeQuery=window.matchMedia("(prefers-color-scheme: light)");
+systemThemeQuery.addEventListener?.("change",()=>{if($("themeMode").value==="system")applyTheme("system");});
 $("autoLanguage").addEventListener("change",()=>savePrefs({autoLanguage:$("autoLanguage").checked}));
 $("notifyDone").addEventListener("change",async()=>{if($("notifyDone").checked&&"Notification" in window){const permission=await Notification.requestPermission();if(permission!=="granted"){$("notifyDone").checked=false;toast("Allow notifications in browser settings to enable alerts.");return;}}savePrefs({notifyDone:$("notifyDone").checked});});
 
