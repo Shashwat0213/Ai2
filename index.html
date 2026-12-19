@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070b18">
-<meta name="color-scheme" content="dark light"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="NEXUS AI — your personal multi-model AI workspace for chat, voice and connected tools.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NEXUS AI">
+<meta property="og:title" content="NEXUS AI — Your Intelligent AI Workspace">
+<meta property="og:description" content="Chat, voice, AI models and your connected digital workspace — all in one place.">
+<meta property="og:url" content="https://shashwat0213.github.io/Ai/">
+<meta property="og:image" content="https://shashwat0213.github.io/Ai/og-image.png">
+<meta property="og:image:width" content="965">
+<meta property="og:image:height" content="543">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NEXUS AI — Your Intelligent AI Workspace">
+<meta name="twitter:description" content="Chat, voice, AI models and your connected digital workspace — all in one place.">
+<meta name="twitter:image" content="https://shashwat0213.github.io/Ai/og-image.png">
 <title>NEXUS AI — Personal AI Assistant</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=7">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=8">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -43,6 +56,11 @@
           <button data-prompt="Help me plan and organize this task: ">✓ <span>Plan a task</span></button>
           <button data-prompt="Explain this topic in simple steps: ">✧ <span>Explain topic</span></button>
         </div>
+        <button id="installAppButton" class="install-app-button" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+          <span><b>Install NEXUS AI</b><small>Add the app to your home screen</small></span>
+          <span class="install-arrow" aria-hidden="true">→</span>
+        </button>
       </div>
       <div id="chat" class="chat-thread" aria-live="polite"></div>
     </section>
@@ -115,7 +133,9 @@
 
   <div id="composerWrap" class="composer-wrap" hidden><form id="composer" class="composer">
     <div id="attachmentPreview" class="attachment-preview" aria-live="polite"></div>
-    <div class="composer-input-row"><button id="attachFile" class="composer-tool" type="button" aria-label="Attach image or document">＋</button><input id="fileInput" type="file" accept="image/*,.pdf,.txt,.md,.csv" multiple hidden><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><button id="cameraButton" class="composer-tool" type="button" aria-label="Take a photo">▣</button><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="chatMic" class="composer-tool" type="button" aria-label="Speak message">🎙</button><button id="send" type="submit" aria-label="Send message">➤</button></div>
+    <div class="composer-input-row"><button id="attachFile" class="composer-tool" type="button" aria-label="Attach image or document">＋</button><input id="fileInput" type="file" accept="image/*,.pdf,.txt,.md,.csv" multiple hidden><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><button id="cameraButton" class="composer-tool camera-tool" type="button" aria-label="Take a photo" title="Take a photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </button><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="chatMic" class="composer-tool" type="button" aria-label="Speak message">🎙</button><button id="send" type="submit" aria-label="Send message">➤</button></div>
     <div class="composer-foot"><small>AI can make mistakes. Check important information.</small><span>Shift + Enter for new line</span></div>
   </form></div>
   <nav class="bottom-nav" aria-label="Main navigation">
@@ -126,5 +146,5 @@
   </nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=7"></script>
+<script type="module" src="./app.js?v=8"></script>
 </body></html> 
