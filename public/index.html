@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070b18"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
+<meta name="theme-color" content="#070b18">
+<meta name="color-scheme" content="dark light"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
 <title>NEXUS AI — Personal AI Assistant</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=6">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -96,15 +97,25 @@
     <section id="morePage" class="page-view" data-page-view="more" hidden>
       <div class="screen-heading"><p class="eyebrow">PERSONALIZE YOUR SPACE</p><h1>More</h1><p>Account, preferences and AI configuration.</p></div>
       <section class="account-card"><img id="profilePhoto" class="profile-photo" alt="Profile picture" hidden><div id="profileFallback" class="profile-fallback">N</div><div class="account-info"><b id="profileName">NEXUS User</b><small id="profileEmail"></small><span class="online-state"><i></i> Online</span></div><button id="signOut" class="signout" type="button">Sign out</button></section>
-      <section class="settings-card"><div class="settings-title"><span>⚙</span><div><b>AI configuration</b><small>Choose your default AI model</small></div></div><label class="setting-field">AI provider<select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="setting-field">Default model<select id="model" aria-label="AI model"><option value="">Loading models…</option></select></label></section>
-      <section class="settings-card"><div class="settings-title"><span>☼</span><div><b>App preferences</b><small>Personalize your NEXUS experience</small></div></div><div class="preference-row"><span><b>Theme</b><small>Dark mode</small></span><span class="preference-value">Active</span></div><div class="preference-row"><span><b>Notifications</b><small>Browser notifications</small></span><span class="preference-value">Device settings</span></div></section>
+      <section class="settings-card"><div class="settings-title"><span>⚙</span><div><b>AI configuration</b><small>Choose your default AI model</small></div></div><label class="setting-field">AI provider<select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="setting-field">Default model<select id="model" aria-label="AI model"><option value="">Loading models…</option></select></label>
+        <label class="setting-field">Model behaviour<select id="modelMode"><option value="manual">Manual · keep my selection</option><option value="auto">Auto switch for the task</option></select></label>
+        <label class="setting-field">Model group<select id="modelGroup"><option value="all">All available models</option><option value="featured">Useful / featured models</option><option value="vision">Vision-capable (provider model IDs)</option></select></label>
+      </section>
+      <section class="settings-card"><div class="settings-title"><span>☼</span><div><b>App preferences</b><small>Personalize your NEXUS experience</small></div></div>
+        <label class="setting-field"><span>Theme</span><select id="themeMode"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label>
+        <label class="setting-field"><span>Auto-detect Hindi / Indian English / Hinglish</span><input id="autoLanguage" type="checkbox" checked></label>
+        <label class="setting-field"><span>Completion notifications</span><input id="notifyDone" type="checkbox"></label>
+        <label class="setting-field"><span>Hey NEXUS (while app is open)</span><input id="wakeWord" type="checkbox"></label>
+        <p class="setting-help">Background wake-word listening while the PWA is closed or the phone is locked is not supported reliably by mobile browsers. Keep NEXUS open for wake-word mode.</p>
+      </section>
       <section class="settings-card history-card"><div class="settings-title"><span>◷</span><div><b>Chat history</b><small>Your recent conversations</small></div></div><div id="historyList" class="history-list"><p class="empty-history">Your conversations will appear here.</p></div></section>
       <p class="about-line">NEXUS AI <span>•</span> Personal AI Assistant</p>
     </section>
   </main>
 
   <div id="composerWrap" class="composer-wrap" hidden><form id="composer" class="composer">
-    <div class="composer-input-row"><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="send" type="submit" aria-label="Send message">➤</button></div>
+    <div id="attachmentPreview" class="attachment-preview" aria-live="polite"></div>
+    <div class="composer-input-row"><button id="attachFile" class="composer-tool" type="button" aria-label="Attach image or document">＋</button><input id="fileInput" type="file" accept="image/*,.pdf,.txt,.md,.csv" multiple hidden><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><button id="cameraButton" class="composer-tool" type="button" aria-label="Take a photo">▣</button><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="chatMic" class="composer-tool" type="button" aria-label="Speak message">🎙</button><button id="send" type="submit" aria-label="Send message">➤</button></div>
     <div class="composer-foot"><small>AI can make mistakes. Check important information.</small><span>Shift + Enter for new line</span></div>
   </form></div>
   <nav class="bottom-nav" aria-label="Main navigation">
@@ -115,5 +126,5 @@
   </nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=6"></script>
+<script type="module" src="./app.js?v=7"></script>
 </body></html>
