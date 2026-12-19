@@ -1,4 +1,4 @@
-const CACHE = "nexus-shell-v7";
+const CACHE = "nexus-shell-v8";
 const SHELL = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./1797474570099.png"];
 self.addEventListener("install", event => { event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))); self.clients.claim(); });
@@ -10,3 +10,4 @@ self.addEventListener("fetch", event => {
   else event.respondWith(caches.match(req).then(cached => cached || fetch(req).then(response => { if (response.ok) caches.open(CACHE).then(cache => cache.put(req, response.clone())); return response; })));
 });
  
+self.addEventListener("notificationclick", event => { event.notification.close(); event.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(list=>{for(const client of list){if("focus" in client)return client.focus();}if(self.clients.openWindow)return self.clients.openWindow("./");})); });
