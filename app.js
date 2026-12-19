@@ -28,19 +28,9 @@ function getPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||"{}")}
 function savePrefs(patch){localStorage.setItem(PREF_KEY,JSON.stringify({...getPrefs(),...patch}));}
 function detectReplyLanguage(text){if(!$("autoLanguage")?.checked)return "";const latinHindi=/\b(haan|hai|hain|kya|kaise|ka|ki|ke|mera|meri|mujhe|aap|tum|kar|karo|chahiye|nahi|nahin|bhejo|dikhao|batao|wala|wali)\b/i.test(text);const devanagari=/[\u0900-\u097F]/.test(text);if(devanagari)return "Reply in natural Hindi using Devanagari script.";if(latinHindi)return "Reply in natural Hinglish (Hindi mixed with English, written in Latin script).";return "Reply in Indian English.";}
 function modelIsVision(id){return /(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i.test(id||"");}
-function chooseTaskModel(text,hasImage){const t=(text||"").toLowerCase();const tests=hasImage?/(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i:/\b(code|coding|program|debug|javascript|python|html|css|typescript)\b/i.test(t)?/(coder|code|codestral|deepseek-coder|qwen.*coder)/i:/\b(reason|reasoning|think|math|prove|logic|complex)\b/i.test(t)?/(reason|thinking|r1|o1|o3|qwq)/i:null;if(!tests)return null;return allModels.find(x=>tests.test(x.id))?.id||null;}
+function chooseTaskModel(text,hasImage){const t=(text||"").toLowerCase();const tests=hasImage?/(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i:/(code|coding|program|debug|javascript|python|html|css|typescript)/i.test(t)?/(coder|code|codestral|deepseek-coder|qwen.*coder)/i:/(reason|reasoning|think|math|prove|logic|complex)/i.test(t)?/(reason|thinking|r1|o1|o3|qwq)/i:null;if(!tests)return null;return allModels.find(x=>tests.test(x.id))?.id||null;}
 function featuredModel(id){return /(llama|gemma|qwen|deepseek|nemotron|mistral|gemini|gpt-oss)/i.test(id||"");}
-function applyTheme(mode){
-  const chosen=mode==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;
-  document.documentElement.dataset.theme=chosen;
-  document.documentElement.style.colorScheme=chosen;
-  const meta=document.querySelector('meta[name="theme-color"]');
-  if(meta)meta.content=chosen==="light"?"#f4f7fc":"#070b18";
-}
-if(window.matchMedia){
-  const systemTheme=window.matchMedia("(prefers-color-scheme: light)");
-  systemTheme.addEventListener?.("change",()=>{if(getPrefs().theme==="system")applyTheme("system");});
-}
+function applyTheme(mode){const chosen=mode==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;document.documentElement.dataset.theme=chosen;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=chosen==="light"?"#f3f6fc":"#070b18";}
 function initPreferences(){const p=getPrefs();if(p.provider&&[...$("provider").options].some(o=>o.value===p.provider))$("provider").value=p.provider;$("themeMode").value=p.theme||"dark";applyTheme($("themeMode").value);$("modelMode").value=p.modelMode||"manual";$("modelGroup").value=p.modelGroup||"all";$("autoLanguage").checked=p.autoLanguage!==false;$("notifyDone").checked=p.notifyDone===true;$("wakeWord").checked=false;voiceOutputEnabled=p.voiceOutput===true;$("voiceOutput").textContent=voiceOutputEnabled?"🔊 Voice replies on":"🔇 Voice replies off";$("voiceOutput").setAttribute("aria-pressed",String(voiceOutputEnabled));}
 
 
@@ -414,46 +404,57 @@ const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider,mo
 $("composer").addEventListener("submit",sendMessage);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
 document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{$("prompt").value=button.dataset.prompt;$("prompt").focus();}));
-// PWA install CTA: only show when install is available and hide after installation.
-let deferredInstallPrompt=null;
-const installButton=$("installAppButton");
-function isStandaloneApp(){
+
+// PWA install CTA: only show when the browser says the app is installable.
+let nexusInstallPrompt = null;
+const installButton = $("installAppButton");
+function isNexusInstalled(){
   return window.matchMedia("(display-mode: standalone)").matches ||
     window.matchMedia("(display-mode: fullscreen)").matches ||
-    window.navigator.standalone===true;
+    window.navigator.standalone === true;
 }
-function syncInstallButton(){
-  if(!installButton)return;
-  const installed=isStandaloneApp() || localStorage.getItem("nexus.pwa.installed")==="1";
-  installButton.hidden=installed || !deferredInstallPrompt;
+function hideInstallButton(){
+  if(installButton) installButton.hidden = true;
 }
-window.addEventListener("beforeinstallprompt",event=>{
+function refreshInstallButton(){
+  if(!installButton) return;
+  if(isNexusInstalled()){ hideInstallButton(); return; }
+  installButton.hidden = !nexusInstallPrompt;
+}
+window.addEventListener("beforeinstallprompt", event => {
   event.preventDefault();
-  deferredInstallPrompt=event;
-  syncInstallButton();
+  nexusInstallPrompt = event;
+  refreshInstallButton();
 });
-window.addEventListener("appinstalled",()=>{
-  deferredInstallPrompt=null;
-  localStorage.setItem("nexus.pwa.installed","1");
-  syncInstallButton();
-  toast("NEXUS AI installed successfully.");
+window.addEventListener("appinstalled", () => {
+  nexusInstallPrompt = null;
+  hideInstallButton();
+  try { localStorage.setItem("nexus.pwa.installed","1"); } catch {}
 });
-installButton?.addEventListener("click",async()=>{
-  if(!deferredInstallPrompt){
-    toast("Use your browser menu and choose Add to Home screen / Install app.");
-    return;
-  }
-  deferredInstallPrompt.prompt();
-  const choice=await deferredInstallPrompt.userChoice;
-  if(choice?.outcome==="accepted"){
-    localStorage.setItem("nexus.pwa.installed","1");
-    installButton.hidden=true;
-  }
-  deferredInstallPrompt=null;
-  syncInstallButton();
-});
-if(isStandaloneApp())localStorage.setItem("nexus.pwa.installed","1");
-syncInstallButton();
+if(installButton){
+  installButton.addEventListener("click", async () => {
+    if(isNexusInstalled()){ hideInstallButton(); return; }
+    if(!nexusInstallPrompt){
+      toast("Install option is not available in this browser yet. Open NEXUS AI in Chrome and use the browser menu → Install app.");
+      return;
+    }
+    const promptEvent = nexusInstallPrompt;
+    nexusInstallPrompt = null;
+    refreshInstallButton();
+    try{
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if(choice?.outcome === "accepted") hideInstallButton();
+      else refreshInstallButton();
+    }catch(error){
+      console.warn("NEXUS install prompt:",error);
+      refreshInstallButton();
+    }
+  });
+  refreshInstallButton();
+  window.matchMedia("(display-mode: standalone)").addEventListener?.("change",refreshInstallButton);
+}
+
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("PWA service worker:",err)));
 setAuthMode("signin");
 initPreferences();
