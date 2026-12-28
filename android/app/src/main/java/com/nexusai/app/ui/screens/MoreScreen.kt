@@ -271,7 +271,7 @@ fun MoreScreen(
         item {
             Spacer(Modifier.height(6.dp))
             Text(
-                "NEXUS AI • Native Android v3.2.0",
+                "NEXUS AI • Native Android v3.2.1",
                 color = colors.muted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
