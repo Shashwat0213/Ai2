@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "95805617611",
+    "project_id": "workflow-709b0",
+    "storage_bucket": "workflow-709b0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:95805617611:android:fe4a5a91e92bfec998f24e",
+        "android_client_info": {
+          "package_name": "com.nexusai.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "95805617611-fl2f05jo53booki17tnma8v74hf09v22.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBI9qzGPNfnirBOM1GZEiLc3peqCdmnfY4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "95805617611-fl2f05jo53booki17tnma8v74hf09v22.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
