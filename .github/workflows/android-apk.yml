@@ -6,7 +6,12 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"
+    tags:
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -48,3 +53,52 @@ jobs:
         with:
           name: nexus-ai-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          APK_NAME="nexus-ai-${TAG}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          CERTS=$("$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK_NAME")
+          RAW_SHA1=$(echo "$CERTS" | awk '/SHA-1 digest:/ {print toupper($NF)}' | head -n 1)
+          RAW_SHA256=$(echo "$CERTS" | awk '/SHA-256 digest:/ {print toupper($NF)}' | head -n 1)
+          FMT_SHA1=$(echo "$RAW_SHA1" | sed 's/\(..\)/\1:/g; s/:$//')
+          FMT_SHA256=$(echo "$RAW_SHA256" | sed 's/\(..\)/\1:/g; s/:$//')
+
+          cat > release-notes.md <<EOF
+          Native Android release of **NEXUS AI** (\`${TAG}\`, Kotlin + Jetpack Compose), sharing the same Firebase project, Firestore chat history, and backend API as the web app.
+
+          ### Features
+          - **Authentication**: Email/Password sign in, sign up (with display name), password reset, persistent session with thread-safe token refresh, and native Google Sign-In (Android Credential Manager)
+          - **Multi-Provider AI Chat**: Groq, OpenRouter, and Gemini with model group filters (\`All\`, \`Featured\`, \`Free\`, \`Vision\`), Manual / Auto task model switching, Hindi / Hinglish / Indian English auto-detection, formatted code blocks with copy buttons, and reply copying
+          - **Cloud Chat History**: Synced live with Firestore (\`users/{uid}/chats\`)
+          - **Camera, Files & PDF**: Camera capture with automatic image compression, multi-file picker (PNG/JPEG/WebP/GIF, PDF, TXT, MD, CSV), and on-device PDF text extraction
+          - **Google Workspace & External MCP**: Read-only Gmail search/read, Calendar events (7/14/30 days), Drive search/preview, per-service permission toggles, and HTTPS Streamable HTTP MCP manager with read-only approval & manual confirmation
+          - **Voice Assistant**: Native \`SpeechRecognizer\` (\`hi-IN\`, \`en-IN\`, \`en-US\`), \`TextToSpeech\` spoken replies, and in-app "Hey NEXUS" wake-word mode
+          - **Personalization**: Dark / Light / System themes with matching system bar icons and Android 13+ completion notifications
+
+          ### Installation
+          1. Download \`${APK_NAME}\` below.
+          2. Open it on your Android device (Android 7.0+ / API 24+) and allow installing from unknown sources if prompted.
+
+          ### Signing Fingerprints (for Google Sign-In)
+          Email/Password login and all other features work immediately out of the box. To enable **Continue with Google** on this APK, add these fingerprints under **Firebase Console → Project settings → Your apps → \`com.nexusai.app\`**:
+          - **SHA-1:** \`${FMT_SHA1}\`
+          - **SHA-256:** \`${FMT_SHA256}\`
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --title "NEXUS AI ${TAG} — Native Android App" \
+              --notes-file release-notes.md \
+              --latest
+          fi
