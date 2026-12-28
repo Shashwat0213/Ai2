@@ -23,6 +23,7 @@ const $ = id => document.getElementById(id);
 let currentUser = null, messages = [], currentChatId = null, busy = false, authMode = "signin", saveTimer = null;
 let recognition = null, voiceOutputEnabled = false;
 let pendingFiles = [], allModels = [], manualModelLock = false, wakeRecognition = null, wakeEnabled = false;
+let currentChatSaved = false, currentPage = "chat", lastGoogleStatus = null, lastMcpServers = null;
 const PREF_KEY = "nexus.preferences.v1";
 function getPrefs(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||"{}")}catch{return {}}}
 function savePrefs(patch){localStorage.setItem(PREF_KEY,JSON.stringify({...getPrefs(),...patch}));}
@@ -32,20 +33,28 @@ function chooseTaskModel(text,hasImage){
   const t=(text||"").toLowerCase();
   let pattern=null;
   if(hasImage) pattern=/(vision|llama-4|pixtral|gemini|qwen.*vl|molmo|internvl)/i;
-  else if(/\\b(code|coding|program|debug|javascript|python|html|css|typescript)\\b/i.test(t)) pattern=/(coder|code|codestral|deepseek-coder|qwen.*coder)/i;
-  else if(/\\b(reason|reasoning|think|math|prove|logic|complex)\\b/i.test(t)) pattern=/(reason|thinking|r1|o1|o3|qwq)/i;
+  else if(/\b(code|coding|program|debug|javascript|python|html|css|typescript)\b/i.test(t)) pattern=/(coder|code|codestral|deepseek-coder|qwen.*coder)/i;
+  else if(/\b(reason|reasoning|think|math|prove|logic|complex)\b/i.test(t)) pattern=/(reason|thinking|r1|o1|o3|qwq)/i;
   if(!pattern)return null;
   return allModels.find(x=>pattern.test(x.id))?.id||null;
 }
 function featuredModel(id){return /(llama|gemma|qwen|deepseek|nemotron|mistral|gemini|gpt-oss)/i.test(id||"");}
 function applyTheme(mode){const chosen=mode==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;document.documentElement.dataset.theme=chosen;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=chosen==="light"?"#f3f6fc":"#070b18";}
-function initPreferences(){const p=getPrefs();if(p.provider&&[...$("provider").options].some(o=>o.value===p.provider))$("provider").value=p.provider;$("themeMode").value=p.theme||"dark";applyTheme($("themeMode").value);$("modelMode").value=p.modelMode||"manual";$("modelGroup").value=p.modelGroup||"all";$("autoLanguage").checked=p.autoLanguage!==false;$("notifyDone").checked=p.notifyDone===true;$("wakeWord").checked=false;voiceOutputEnabled=p.voiceOutput===true;$("voiceOutput").textContent=voiceOutputEnabled?"🔊 Voice replies on":"🔇 Voice replies off";$("voiceOutput").setAttribute("aria-pressed",String(voiceOutputEnabled));}
+function initPreferences(){const p=getPrefs();if(p.provider&&[...$("provider").options].some(o=>o.value===p.provider))$("provider").value=p.provider;$("themeMode").value=p.theme||"dark";applyTheme($("themeMode").value);$("modelMode").value=p.modelMode||"manual";$("modelGroup").value=p.modelGroup||"all";$("autoLanguage").checked=p.autoLanguage!==false;$("notifyDone").checked=p.notifyDone===true;$("wakeWord").checked=false;if(p.voiceLanguage&&[...$("voiceLanguage").options].some(o=>o.value===p.voiceLanguage))$("voiceLanguage").value=p.voiceLanguage;voiceOutputEnabled=p.voiceOutput===true;$("voiceOutput").textContent=voiceOutputEnabled?"🔊 Voice replies on":"🔇 Voice replies off";$("voiceOutput").setAttribute("aria-pressed",String(voiceOutputEnabled));}
 
 
 function toast(message, duration=4200) { const el=$("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(el._timer); el._timer=setTimeout(()=>el.classList.remove("show"),duration); }
 function setAuthMessage(message, error=true) { $("authMessage").textContent=message; $("authMessage").classList.toggle("success",!error); }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function safeFormat(value) { let s=escapeHtml(value); s=s.replace(/```([\s\S]*?)```/g,(_,x)=>`<pre><code>${x.trim()}</code></pre>`); s=s.replace(/`([^`]+)`/g,"<code>$1</code>"); s=s.replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>"); return s; }
+function safeFormat(value) {
+  const blocks = [];
+  const stash = html => `\u0000BLOCK${blocks.push(html) - 1}\u0000`;
+  let s = escapeHtml(value);
+  s = s.replace(/```(?:[a-zA-Z0-9_+-]*\r?\n)?([\s\S]*?)```/g, (_, x) => stash(`<pre><code>${x.trim()}</code></pre>`));
+  s = s.replace(/`([^`]+)`/g, (_, x) => stash(`<code>${x}</code>`));
+  s = s.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+  return s.replace(/\u0000BLOCK(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+}
 function makeId() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 function setAuthMode(mode) { authMode=mode; const signup=mode==="signup"; $("authTitle").textContent=signup?"Create your account":"Welcome back"; $("authSubtitle").textContent=signup?"Create your private NEXUS AI workspace.":"Sign in to continue to your AI workspace."; $("nameLabel").hidden=!signup; $("displayName").hidden=!signup; $("displayName").required=signup; $("password").autocomplete=signup?"new-password":"current-password"; $("authSubmit").textContent=signup?"Create account":"Sign in"; $("forgotPassword").hidden=signup; $("switchText").textContent=signup?"Already have an account?":"New to NEXUS AI?"; $("switchAuth").textContent=signup?"Sign in":"Create account"; setAuthMessage(""); }
 $("switchAuth").addEventListener("click",()=>setAuthMode(authMode==="signin"?"signup":"signin"));
@@ -60,6 +69,7 @@ function authError(err){const code=err?.code||"";const map={"auth/email-already-
 function setPage(page) {
   const validPages = new Set(["chat", "connections", "voice", "more"]);
   if (!validPages.has(page)) page = "chat";
+  currentPage = page;
   const isChat = page === "chat";
   document.querySelectorAll("[data-page]").forEach(button => button.classList.toggle("active", button.dataset.page === page));
   document.querySelectorAll("[data-page-view]").forEach(section => {
@@ -195,13 +205,49 @@ $("voiceOutput").addEventListener("click", () => {
   $("voiceStatus").textContent = voiceOutputEnabled ? "Spoken AI replies enabled." : "Spoken AI replies disabled.";
 });
 $("voiceLanguage").addEventListener("change", () => {
+  savePrefs({ voiceLanguage: $("voiceLanguage").value });
   if (recognition) stopListening(false);
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   $("voiceStatus").textContent = "Voice language: " + $("voiceLanguage").selectedOptions[0].textContent;
 });
 
-onAuthStateChanged(auth,async user=>{currentUser=user||null; if(!user){disableWakeWord();stopListening(false);if("speechSynthesis" in window)window.speechSynthesis.cancel();$("allowWorkspaceForReply").checked=false;$("authScreen").hidden=false;$("appScreen").hidden=true;$("composerWrap").hidden=true;messages=[];currentChatId=null;return;} $("authScreen").hidden=true;$("appScreen").hidden=false;$("composerWrap").hidden=false;showProfile(user);setPage("chat");await loadHistory();newChat();await checkBackend();await loadModels();await loadGoogleWorkspaceStatus();
-    await loadMcpServers();await refreshWorkspaceTools();handleWorkspaceRedirect();});
+onAuthStateChanged(auth, async user => {
+  currentUser = user || null;
+  if (!user) {
+    disableWakeWord();
+    stopListening(false);
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    $("allowWorkspaceForReply").checked = false;
+    $("allowWorkspaceForReply").disabled = true;
+    $("authScreen").hidden = false;
+    $("appScreen").hidden = true;
+    $("composerWrap").hidden = true;
+    messages = [];
+    pendingFiles = [];
+    currentChatId = null;
+    currentChatSaved = false;
+    lastGoogleStatus = null;
+    lastMcpServers = null;
+    $("chat").replaceChildren();
+    $("historyList").innerHTML = "<p class='empty-history'>Your conversations will appear here.</p>";
+    ["gmailResults", "calendarResults", "driveResults"].forEach(id => { $(id).textContent = "Connect Google to use this tool."; });
+    $("mcpServerList").textContent = "Sign in to manage MCP connections.";
+    renderAttachments();
+    return;
+  }
+  $("authScreen").hidden = true;
+  $("appScreen").hidden = false;
+  $("composerWrap").hidden = false;
+  showProfile(user);
+  setPage("chat");
+  newChat();
+  handleWorkspaceRedirect();
+  await Promise.all([loadHistory(currentChatId), checkBackend(), loadModels()]);
+  if (currentUser !== user) return;
+  const [status, servers] = await Promise.all([loadGoogleWorkspaceStatus(), loadMcpServers({ skipRefresh: true })]);
+  if (currentUser !== user) return;
+  await refreshWorkspaceTools({ status, servers });
+});
 function showProfile(user){const name=user.displayName||user.email?.split("@")[0]||"NEXUS User";$("welcomeName").textContent=name.split(/\s+/)[0];$("profileName").textContent=name;$("profileEmail").textContent=user.email||"";$("profileFallback").textContent=(name.trim()[0]||"N").toUpperCase();if(user.photoURL){$("profilePhoto").src=user.photoURL;$("profilePhoto").hidden=false;$("profileFallback").hidden=true;$("profilePhoto").onerror=()=>{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;};}else{$("profilePhoto").hidden=true;$("profileFallback").hidden=false;}}
 async function authHeaders(){if(!currentUser)throw Error("Please sign in again.");return {"Content-Type":"application/json","Authorization":"Bearer "+await currentUser.getIdToken()};}
 async function api(path,options={}){const headers={...(options.headers||{}),...(await authHeaders())};const response=await fetch(API_BASE+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`Backend request failed (${response.status})`);return data;}
@@ -224,6 +270,7 @@ async function loadGoogleWorkspaceStatus() {
   const statusIds = { gmail: "gmailStatus", calendar: "calendarStatus", drive: "driveStatus" };
   try {
     const status = await api("/api/google/status");
+    lastGoogleStatus = status;
     const connected = !!status.connected;
     const services = status.services || {};
     const healthyCount = Object.values(services).filter(item => item && item.ok).length;
@@ -247,21 +294,22 @@ async function loadGoogleWorkspaceStatus() {
     }
     return status;
   } catch (error) {
+    lastGoogleStatus = null;
     $("workspaceStatus").textContent = "Could not check Google connection. " + error.message;
     for (const id of Object.values(statusIds)) { const node = $(id); if (node) { node.className = "service-health error"; node.textContent = "Status check failed"; } }
+    return null;
   }
 }
 function handleWorkspaceRedirect() {
   const params = new URLSearchParams(window.location.search);
   const result = params.get("workspace");
-  if (!result) return;
+  if (!result) return false;
   if (result === "connected") toast("Google Workspace connected with read-only access.");
   else if (result === "error") toast("Google connection was not completed. Check OAuth setup and try again.");
   params.delete("workspace");
   const query = params.toString();
   history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
-  loadGoogleWorkspaceStatus();
-  refreshWorkspaceTools();
+  return true;
 }
 $("googleConnect").addEventListener("click", async () => {
   const button = $("googleConnect");
@@ -284,7 +332,8 @@ $("googleDisconnect").addEventListener("click", async () => {
   try {
     await api("/api/google/disconnect", { method: "DELETE" });
     toast("Google Workspace disconnected.");
-    await loadGoogleWorkspaceStatus();
+    const status = await loadGoogleWorkspaceStatus();
+    await refreshWorkspaceTools({ status, servers: lastMcpServers });
   } catch (error) { toast(error.message); }
   finally { button.disabled = false; }
 });
@@ -328,26 +377,39 @@ async function runWorkspaceTool(tool, args, target, kind) {
 }
 function readGmailMessage(messageId) { runWorkspaceTool("gmail.get", { messageId }, $("gmailResults"), "message"); }
 function previewDriveFile(fileId) { runWorkspaceTool("drive.preview", { fileId }, $("driveResults"), "message"); }
-async function refreshWorkspaceTools() {
+async function refreshWorkspaceTools(options = {}) {
+  let ready = false;
+  let anyReady = false;
   try {
     const [discovery, permissions] = await Promise.all([api("/api/workspace/tools"), api("/api/google/permissions")]);
     const services = permissions.services || {};
     $("permGmail").checked = services.gmail !== false;
     $("permCalendar").checked = services.calendar !== false;
     $("permDrive").checked = services.drive !== false;
-    const ready = discovery.connected;
-    const health = await api("/api/google/status");
+    ready = !!discovery.connected;
+    const health = options.status !== undefined ? options.status : await loadGoogleWorkspaceStatus();
     ["gmail","calendar","drive"].forEach(service => {
-      const enabled = ready && services[service] !== false && health.services?.[service]?.ok === true;
+      const ok = !!health?.services?.[service]?.ok;
+      const enabled = ready && services[service] !== false && ok;
       const box = $(service === "gmail" ? "permGmail" : service === "calendar" ? "permCalendar" : "permDrive");
-      box.disabled = !ready || health.services?.[service]?.ok !== true;
+      box.disabled = !ready || !ok;
       document.querySelectorAll(`[data-tool-tab="${service}"]`).forEach(button => button.disabled = !enabled);
     });
-    const anyReady = ["gmail","calendar","drive"].some(service => services[service] !== false && health.services?.[service]?.ok === true);
-    let mcpAvailable=false;try{const m=await api("/api/mcp/servers");mcpAvailable=(m.servers||[]).some(server=>(server.tools||[]).some(tool=>tool.aiEnabled===true&&tool.readOnly===true));}catch(_){}
-    $("allowWorkspaceForReply").disabled = (!ready || !anyReady) && !mcpAvailable;
+    anyReady = ready && ["gmail","calendar","drive"].some(service => services[service] !== false && health?.services?.[service]?.ok === true);
     if (!ready) ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Connect your Google account first.");
-  } catch (error) { ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Workspace tools unavailable: " + error.message); }
+  } catch (error) {
+    ["permGmail","permCalendar","permDrive"].forEach(id => $(id).disabled = true);
+    ["gmailResults","calendarResults","driveResults"].forEach(id => $(id).textContent = "Workspace tools unavailable: " + error.message);
+  }
+  let servers = options.servers;
+  if (servers === undefined) {
+    try { const m = await api("/api/mcp/servers"); servers = m.servers || []; lastMcpServers = servers; }
+    catch (_) { servers = lastMcpServers || []; }
+  }
+  const mcpAvailable = (servers || []).some(server => (server.tools || []).some(tool => tool.aiEnabled === true && tool.readOnly === true));
+  const toggle = $("allowWorkspaceForReply");
+  toggle.disabled = !anyReady && !mcpAvailable;
+  if (toggle.disabled) toggle.checked = false;
 }
 document.querySelectorAll("[data-tool-tab]").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll("[data-tool-tab]").forEach(x => x.classList.toggle("active", x === button));
@@ -360,21 +422,25 @@ $("saveWorkspacePermissions").addEventListener("click", async () => {
   const button = $("saveWorkspacePermissions"); button.disabled = true;
   try {
     await api("/api/google/permissions", { method: "PUT", body: JSON.stringify({ services: { gmail: $("permGmail").checked, calendar: $("permCalendar").checked, drive: $("permDrive").checked } }) });
-    toast("Workspace permissions saved."); await refreshWorkspaceTools();
+    toast("Workspace permissions saved."); await refreshWorkspaceTools({ status: lastGoogleStatus, servers: lastMcpServers });
   } catch (error) { toast(error.message); } finally { button.disabled = false; }
 });
-$("refreshWorkspaceTools").addEventListener("click", refreshWorkspaceTools);
-["permGmail", "permCalendar", "permDrive"].forEach(id => $(id).addEventListener("change", async () => {
+$("refreshWorkspaceTools").addEventListener("click", () => refreshWorkspaceTools());
+const permIds = ["permGmail", "permCalendar", "permDrive"];
+permIds.forEach(id => $(id).addEventListener("change", async () => {
   if (!currentUser) return;
   const button = $("saveWorkspacePermissions");
+  const states = Object.fromEntries(permIds.map(k => [k, $(k).disabled]));
   button.disabled = true;
+  permIds.forEach(k => $(k).disabled = true);
   try {
     await api("/api/google/permissions", { method: "PUT", body: JSON.stringify({ services: { gmail: $("permGmail").checked, calendar: $("permCalendar").checked, drive: $("permDrive").checked } }) });
     toast("Permission updated.");
-    await refreshWorkspaceTools();
+    await refreshWorkspaceTools({ status: lastGoogleStatus, servers: lastMcpServers });
   } catch (error) {
     toast(error.message);
-    await refreshWorkspaceTools();
+    permIds.forEach(k => $(k).disabled = states[k]);
+    await refreshWorkspaceTools({ status: lastGoogleStatus, servers: lastMcpServers });
   } finally { button.disabled = false; }
 }));
 
@@ -384,33 +450,32 @@ $("refreshWorkspaceTools").addEventListener("click", refreshWorkspaceTools);
 function renderMcpServers(servers=[]){const host=$('mcpServerList');host.replaceChildren();if(!servers.length){host.textContent='No external MCP servers connected yet.';return;}for(const server of servers){const card=document.createElement('article');card.className='mcp-server-card';const head=document.createElement('div');head.className='mcp-server-head';const title=document.createElement('b');title.textContent=server.name;const state=document.createElement('span');state.className='mcp-state'+(server.connected?' ok':'');state.textContent=server.connected?'Connected':'Unavailable';head.append(title,state);card.append(head);const url=document.createElement('p');url.className='mcp-url';url.textContent=server.url;card.append(url);const tools=document.createElement('div');tools.className='mcp-tool-list';for(const tool of server.tools||[]){const row=document.createElement('div');row.className='mcp-tool-row';const info=document.createElement('div');info.className='mcp-tool-info';const nm=document.createElement('b');nm.textContent=tool.name;const desc=document.createElement('small');desc.textContent=tool.description||'No description provided';info.append(nm,desc);const controls=document.createElement('div');controls.className='mcp-tool-controls';const readLabel=document.createElement('label');const read=document.createElement('input');read.type='checkbox';read.checked=tool.readOnly===true;read.setAttribute('aria-label','I confirm this tool is read-only');readLabel.append(read,document.createTextNode(' Read-only'));const aiLabel=document.createElement('label');const ai=document.createElement('input');ai.type='checkbox';ai.checked=tool.aiEnabled===true;ai.disabled=!read.checked;ai.setAttribute('aria-label','Allow AI to use this tool');aiLabel.append(ai,document.createTextNode(' Allow AI'));const save=document.createElement('button');save.type='button';save.className='small-action';save.textContent='Save';save.addEventListener('click',async()=>{save.disabled=true;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/tools`,{method:'PATCH',body:JSON.stringify({name:tool.name,readOnly:read.checked,aiEnabled:ai.checked})});toast('Tool permission saved.');await loadMcpServers();}catch(e){toast(e.message);}finally{save.disabled=false;}});read.addEventListener('change',()=>{ai.disabled=!read.checked;if(!read.checked)ai.checked=false;});controls.append(readLabel,aiLabel,save);row.append(info,controls);tools.append(row);
 const callBox=document.createElement('details');callBox.className='mcp-call-box';const summary=document.createElement('summary');summary.textContent='Run tool manually';const args=document.createElement('textarea');args.rows=3;args.placeholder='Tool arguments as JSON';args.value='{}';const run=document.createElement('button');run.type='button';run.className='small-action';run.textContent='Review & run';const output=document.createElement('pre');output.hidden=true;run.addEventListener('click',async()=>{let parsed;try{parsed=JSON.parse(args.value||'{}');}catch{toast('Arguments must be valid JSON.');return;}if(!confirm(`Run external MCP tool ${tool.name}? This server may perform actions beyond NEXUS control. Continue only if you trust it.`))return;run.disabled=true;output.hidden=false;output.textContent='Executing…';try{const result=await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/call`,{method:'POST',body:JSON.stringify({name:tool.name,arguments:parsed,confirm:true})});output.textContent=JSON.stringify(result.result,null,2);}catch(e){output.textContent='Error: '+e.message;}finally{run.disabled=false;}});callBox.append(summary,args,run,output);tools.append(callBox);
 }card.append(tools);const actions=document.createElement('div');actions.className='mcp-server-actions';const refresh=document.createElement('button');refresh.type='button';refresh.className='small-action';refresh.textContent='Refresh tools';refresh.addEventListener('click',async()=>{refresh.disabled=true;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}/refresh`,{method:'POST',body:'{}'});toast('MCP tools refreshed.');await loadMcpServers();}catch(e){toast(e.message);}finally{refresh.disabled=false;}});const remove=document.createElement('button');remove.type='button';remove.className='small-action danger';remove.textContent='Disconnect';remove.addEventListener('click',async()=>{if(!confirm(`Remove MCP server ${server.name}?`))return;try{await api(`/api/mcp/servers/${encodeURIComponent(server.id)}`,{method:'DELETE'});toast('MCP server removed.');await loadMcpServers();}catch(e){toast(e.message);}});actions.append(refresh,remove);card.append(actions);host.append(card);}}
-async function loadMcpServers(){if(!currentUser)return;const host=$('mcpServerList');host.textContent='Loading MCP connections…';try{const data=await api('/api/mcp/servers');renderMcpServers(data.servers||[]);if(typeof refreshWorkspaceTools==='function')await refreshWorkspaceTools();}catch(e){host.textContent='MCP manager unavailable: '+e.message;}}
+async function loadMcpServers(options={}){if(!currentUser)return null;const host=$('mcpServerList');host.textContent='Loading MCP connections…';try{const data=await api('/api/mcp/servers');const servers=data.servers||[];lastMcpServers=servers;renderMcpServers(servers);if(!options.skipRefresh&&typeof refreshWorkspaceTools==='function')await refreshWorkspaceTools({status:lastGoogleStatus,servers});return servers;}catch(e){host.textContent='MCP manager unavailable: '+e.message;return null;}}
 $('mcpConnectForm').addEventListener('submit',async e=>{e.preventDefault();const btn=$('mcpConnectButton');btn.disabled=true;btn.textContent='Connecting…';try{const data=await api('/api/mcp/servers',{method:'POST',body:JSON.stringify({name:$('mcpName').value.trim(),url:$('mcpUrl').value.trim(),token:$('mcpToken').value})});$('mcpToken').value='';$('mcpConnectForm').reset();toast(`Connected. Discovered ${(data.tools||[]).length} tools; all are disabled by default.`);await loadMcpServers();}catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent='Connect & discover tools';}});
-$('refreshMcpServers').addEventListener('click',loadMcpServers);
+$('refreshMcpServers').addEventListener('click',()=>loadMcpServers());
 
 // Attachments: image vision requests and local PDF text extraction. Files are not persisted in Firestore.
 async function extractPdfText(file){const lib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;let out="";for(let n=1;n<=Math.min(pdf.numPages,20);n++){const page=await pdf.getPage(n),content=await page.getTextContent();out+=content.items.map(x=>x.str).join(" ")+"\n";}return out.slice(0,24000);}
 function renderAttachments(){const host=$("attachmentPreview");host.replaceChildren();pendingFiles.forEach((item,index)=>{const chip=document.createElement("span");chip.className="attachment-chip";chip.textContent=item.file.name;const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+item.file.name);remove.addEventListener("click",()=>{pendingFiles.splice(index,1);renderAttachments();});chip.append(remove);host.append(chip);});}
-async function addFiles(fileList){for(const file of Array.from(fileList||[])){if(pendingFiles.length>=5){toast("Attach up to five files per message.");break;}if(file.size>3*1024*1024){toast(file.name+" is over the 3 MB per-file limit.");continue;}if(pendingFiles.reduce((n,x)=>n+x.file.size,0)+file.size>6*1024*1024){toast("Keep total attachments under 6 MB per message.");break;}try{if(file.type.startsWith("image/")){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});pendingFiles.push({file,type:"image",data});}else if(file.type==="application/pdf"||/\.(txt|md|csv)$/i.test(file.name)){const content=file.type==="application/pdf"?await extractPdfText(file):await file.text();pendingFiles.push({file,type:"text",content:content.slice(0,24000)});}else toast("Unsupported file: "+file.name);}catch(e){toast("Could not read "+file.name+": "+e.message);}}renderAttachments();}
+async function addFiles(fileList){const allowedImages=new Set(["image/png","image/jpeg","image/webp","image/gif"]);for(const file of Array.from(fileList||[])){if(pendingFiles.length>=5){toast("Attach up to five files per message.");break;}if(file.size>3*1024*1024){toast(file.name+" is over the 3 MB per-file limit.");continue;}if(pendingFiles.reduce((n,x)=>n+x.file.size,0)+file.size>6*1024*1024){toast("Keep total attachments under 6 MB per message.");break;}try{const isPdf=file.type==="application/pdf"||/\.pdf$/i.test(file.name);if(file.type.startsWith("image/")){if(!allowedImages.has(file.type)){toast("Unsupported image format for "+file.name+". Use PNG, JPEG, WebP, or GIF.");continue;}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});pendingFiles.push({file,type:"image",data});}else if(isPdf||/\.(txt|md|csv)$/i.test(file.name)){const content=isPdf?await extractPdfText(file):await file.text();pendingFiles.push({file,type:"text",content:content.slice(0,24000)});}else toast("Unsupported file: "+file.name);}catch(e){toast("Could not read "+file.name+": "+e.message);}}renderAttachments();}
 $("attachFile").addEventListener("click",()=>$("fileInput").click());$("cameraButton").addEventListener("click",()=>$("cameraInput").click());$("fileInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});$("cameraInput").addEventListener("change",e=>{addFiles(e.target.files);e.target.value="";});
-function notifyTaskComplete(){if(!$("notifyDone")?.checked||!document.hidden||!("Notification" in window)||Notification.permission!=="granted")return;const title="NEXUS AI · Task complete",options={body:"Your response is ready. Return to NEXUS AI to view it.",icon:"./1797474570099.png",tag:"nexus-task-complete"};if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,options)).catch(()=>new Notification(title,options));else new Notification(title,options);}
-function enableWakeWord(){if(wakeRecognition)return;const C=speechRecognitionConstructor();if(!C){toast("Wake-word detection is unavailable in this browser.");$("wakeWord").checked=false;return;}if(!window.isSecureContext){toast("Wake-word mode requires HTTPS.");$("wakeWord").checked=false;return;}const r=new C();wakeRecognition=r;r.lang="en-IN";r.continuous=true;r.interimResults=true;r.onresult=e=>{let heard="";for(let i=e.resultIndex;i<e.results.length;i++)heard+=e.results[i][0]?.transcript||"";if(/\bhey\s+nexus\b/i.test(heard)){$("wakeWord").checked=false;disableWakeWord();setPage("chat");startListening();}};r.onerror=()=>{wakeRecognition=null;if($("wakeWord").checked)setTimeout(enableWakeWord,1800);};r.onend=()=>{wakeRecognition=null;if($("wakeWord").checked&&!document.hidden)setTimeout(enableWakeWord,800);};try{r.start();}catch{wakeRecognition=null;toast("Could not start wake-word listening.");}}
+function notifyTaskComplete(){if(!$("notifyDone")?.checked||!document.hidden||!("Notification" in window)||Notification.permission!=="granted")return;const title="NEXUS AI · Task complete",options={body:"Your response is ready. Return to NEXUS AI to view it.",icon:"./icon-192.png",tag:"nexus-task-complete"};if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,options)).catch(()=>new Notification(title,options));else new Notification(title,options);}
+function enableWakeWord(){if(wakeRecognition)return;const C=speechRecognitionConstructor();if(!C){toast("Wake-word detection is unavailable in this browser.");$("wakeWord").checked=false;return;}if(!window.isSecureContext){toast("Wake-word mode requires HTTPS.");$("wakeWord").checked=false;return;}const r=new C();wakeRecognition=r;r.lang="en-IN";r.continuous=true;r.interimResults=true;r.onresult=e=>{let heard="";for(let i=e.resultIndex;i<e.results.length;i++)heard+=e.results[i][0]?.transcript||"";if(/\bhey\s+nexus\b/i.test(heard)){$("wakeWord").checked=false;disableWakeWord();setPage("chat");setTimeout(()=>startListening(),120);}};r.onerror=e=>{wakeRecognition=null;if(["not-allowed","service-not-allowed","audio-capture"].includes(e?.error)){$("wakeWord").checked=false;toast("Wake-word listening stopped: microphone unavailable or blocked.");return;}if($("wakeWord").checked&&!document.hidden)setTimeout(enableWakeWord,1800);};r.onend=()=>{wakeRecognition=null;if($("wakeWord").checked&&!document.hidden)setTimeout(enableWakeWord,800);};try{r.start();}catch{wakeRecognition=null;$("wakeWord").checked=false;toast("Could not start wake-word listening.");}}
 function disableWakeWord(){if(wakeRecognition){const r=wakeRecognition;wakeRecognition=null;try{r.stop();}catch{}}}
 $("wakeWord").addEventListener("change",()=>{wakeEnabled=$("wakeWord").checked;if(wakeEnabled){if(document.hidden){$("wakeWord").checked=false;toast("Keep NEXUS open and visible for wake-word listening.");return;}enableWakeWord();toast("Hey NEXUS listening while this page stays open.");}else disableWakeWord();});document.addEventListener("visibilitychange",()=>{if(document.hidden){disableWakeWord();}else if($("wakeWord")?.checked)enableWakeWord();});
-function newChat(){if(busy)return;messages=[];currentChatId=makeId();$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
+function newChat(){if(busy)return;messages=[];pendingFiles=[];renderAttachments();currentChatId=makeId();currentChatSaved=false;$("chat").replaceChildren();$("welcome").hidden=false;$("prompt").value="";document.querySelectorAll(".history-item").forEach(x=>x.classList.remove("active"));}
 $("newChat").addEventListener("click",newChat);
 $("clear").addEventListener("click",()=>{if(busy)return;newChat();});
-function addMessage(role,text,meta="",attachments=[]){ $("welcome").hidden=true;const row=document.createElement("div");row.className="message "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="user"?(currentUser?.displayName?.[0]||"Y").toUpperCase():"✦";const bubble=document.createElement("div");bubble.className="bubble";bubble.innerHTML=safeFormat(text);for(const attachment of attachments){if(attachment.type==="image"&&attachment.data){const image=document.createElement("img");image.className="message-attachment";image.src=attachment.data;image.alt=attachment.file.name||"Attached image";bubble.append(image);}else if(attachment.type==="text"){const label=document.createElement("div");label.className="meta";label.textContent="Attached: "+(attachment.file?.name||"document");bubble.append(label);}}if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;bubble.append(m);}row.append(av,bubble);$("chat").append(row);window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"});return row;}
-function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveCurrentChat().catch(e=>toast("Cloud save failed: "+e.message)),700);}
-async function saveCurrentChat(){if(!currentUser||!currentChatId||!messages.length)return;const first=messages.find(m=>m.role==="user")?.content||"New conversation";const title=first.replace(/\s+/g," ").slice(0,58)||"New conversation";const ref=doc(db,"users",currentUser.uid,"chats",currentChatId);await setDoc(ref,{title,messages:messages.slice(-80),provider:$("provider").value,model:$("model").value,updatedAt:serverTimestamp(),createdAt:serverTimestamp()},{merge:true});await loadHistory(currentChatId);}
+function addMessage(role,text,meta="",attachments=[]){ $("welcome").hidden=true;const row=document.createElement("div");row.className="message "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="user"?(currentUser?.displayName?.[0]||"Y").toUpperCase():"✦";const bubble=document.createElement("div");bubble.className="bubble";bubble.innerHTML=safeFormat(text);for(const attachment of attachments){if(attachment.type==="image"&&attachment.data){const image=document.createElement("img");image.className="message-attachment";image.src=attachment.data;image.alt=attachment.file.name||"Attached image";bubble.append(image);}else if(attachment.type==="text"){const label=document.createElement("div");label.className="meta";label.textContent="Attached: "+(attachment.file?.name||"document");bubble.append(label);}}if(meta){const m=document.createElement("div");m.className="meta";m.textContent=meta;bubble.append(m);}row.append(av,bubble);$("chat").append(row);window.scrollTo({top:document.documentElement.scrollHeight,behavior:"smooth"});return row;}
+async function saveCurrentChat(){if(!currentUser||!currentChatId||!messages.length)return;const first=messages.find(m=>m.role==="user")?.content||"New conversation";const title=first.replace(/\s+/g," ").slice(0,58)||"New conversation";const ref=doc(db,"users",currentUser.uid,"chats",currentChatId);const payload={title,messages:messages.slice(-80),provider:$("provider").value,model:$("model").value,updatedAt:serverTimestamp()};if(!currentChatSaved)payload.createdAt=serverTimestamp();await setDoc(ref,payload,{merge:true});currentChatSaved=true;await loadHistory(currentChatId);}
 async function loadHistory(activeId=null){if(!currentUser)return;const list=$("historyList");list.innerHTML="<p class='empty-history'>Loading your chats…</p>";try{const q=query(collection(db,"users",currentUser.uid,"chats"),orderBy("updatedAt","desc"),limit(50));const snap=await getDocs(q);list.replaceChildren();if(snap.empty){list.innerHTML="<p class='empty-history'>Your conversations will appear here.</p>";return;}snap.forEach(item=>{const data=item.data();const wrap=document.createElement("div");wrap.className="history-row";const open=document.createElement("button");open.className="history-item"+(item.id===activeId?" active":"");open.textContent=data.title||"New conversation";open.title=data.title||"New conversation";open.addEventListener("click",()=>openChat(item.id));const del=document.createElement("button");del.className="delete-chat";del.type="button";del.textContent="×";del.title="Delete conversation";del.addEventListener("click",async()=>{if(!confirm("Delete this cloud conversation?"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"chats",item.id));if(currentChatId===item.id)newChat();await loadHistory(currentChatId);}catch(e){toast(e.message);}});wrap.append(open,del);list.append(wrap);});}catch(e){list.innerHTML="<p class='empty-history'>Could not load chat history. Check Firestore rules.</p>";toast(e.message);}}
-async function openChat(id){if(busy)return;try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chats",id));if(!snap.exists())throw Error("Conversation not found.");const data=snap.data();currentChatId=id;messages=Array.isArray(data.messages)?data.messages:[];$("provider").value=data.provider||"groq";await loadModels();if(data.model&&[...$("model").options].some(o=>o.value===data.model))$("model").value=data.model;$("chat").replaceChildren();$("welcome").hidden=messages.length>0;messages.forEach(m=>addMessage(m.role,m.content,m.role==="assistant"?`${data.provider||"AI"} · ${data.model||""}`:""));await loadHistory(id);}catch(e){toast(e.message);}}
-async function sendMessage(e){e.preventDefault();let text=$("prompt").value.trim();if(!text&&pendingFiles.length)text="Please analyse the attached file(s).";if(!text||busy)return;if(!$("model").value){toast("Select an available model first.");return;}
+async function openChat(id){if(busy)return;try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chats",id));if(!snap.exists())throw Error("Conversation not found.");const data=snap.data();currentChatId=id;currentChatSaved=true;messages=Array.isArray(data.messages)?data.messages:[];const nextProvider=data.provider&&[...$("provider").options].some(o=>o.value===data.provider)?data.provider:"groq";$("provider").value=nextProvider;await loadModels();if(data.model&&[...$("model").options].some(o=>o.value===data.model))$("model").value=data.model;$("chat").replaceChildren();$("welcome").hidden=messages.length>0;messages.forEach(m=>addMessage(m.role,m.content,m.role==="assistant"?`${nextProvider} · ${data.model||""}`:""));setPage("chat");await loadHistory(id);}catch(e){toast(e.message);}}
+async function sendMessage(e){e.preventDefault();const displayText=$("prompt").value.trim()||(pendingFiles.length?"Please analyse the attached file(s).":"");if(!displayText||busy)return;if(!$("model").value){toast("Select an available model first.");return;}
 const attachments=pendingFiles.slice();const provider=$("provider").value;let model=$("model").value;
-if($("modelMode").value==="auto"){const suggested=chooseTaskModel(text,attachments.some(x=>x.type==="image"));if(suggested){model=suggested;$("model").value=model;savePrefs({models:{...(getPrefs().models||{}),[provider]:model}});}else if(attachments.some(x=>x.type==="image")&&!modelIsVision(model)){toast("No likely vision model was found for this provider. Choose a vision model manually or switch provider.");return;}}
-const languageRule=detectReplyLanguage(text);if(languageRule)text=(text?text+"\n\n":"")+"[Response language preference: "+languageRule+"]";
-busy=true;$("send").disabled=true;$("prompt").value="";pendingFiles=[];renderAttachments();messages.push({role:"user",content:text});addMessage("user",text,"",attachments);const pending=addMessage("assistant","Thinking…");try{const requestMessages=messages.slice(-40).map(m=>({...m}));const last=requestMessages[requestMessages.length-1];if(attachments.length){last.attachments=attachments.map(x=>x.type==="image"?{type:"image_url",image_url:{url:x.data}}:{type:"text",text:"\n\n[Extracted file: "+x.file.name+"]\n"+x.content});}
-const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider,model,messages:requestMessages,workspaceToolsEnabled:$("allowWorkspaceForReply").checked})});pending.remove();messages.push({role:"assistant",content:data.reply});const toolMeta=(data.toolsUsed||[]).length?" · Workspace: "+[...new Set(data.toolsUsed)].join(", "):"";addMessage("assistant",data.reply,provider+" · "+model+toolMeta);speakReply(data.reply);await saveCurrentChat();notifyTaskComplete();}catch(err){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);toast(err.message);}finally{busy=false;$("send").disabled=false;$("allowWorkspaceForReply").checked=false;$("prompt").focus();}}
+if($("modelMode").value==="auto"){const suggested=chooseTaskModel(displayText,attachments.some(x=>x.type==="image"));if(suggested){model=suggested;if(![...$("model").options].some(o=>o.value===model)){$("modelGroup").value="all";savePrefs({modelGroup:"all"});renderModelOptions(model);}else{$("model").value=model;savePrefs({models:{...(getPrefs().models||{}),[provider]:model}});}}else if(attachments.some(x=>x.type==="image")&&!modelIsVision(model)){toast("No likely vision model was found for this provider. Choose a vision model manually or switch provider.");return;}}
+const languageRule=detectReplyLanguage(displayText);const apiText=languageRule?`${displayText}\n\n[Response language preference: ${languageRule}]`:displayText;
+busy=true;$("send").disabled=true;$("prompt").value="";pendingFiles=[];renderAttachments();messages.push({role:"user",content:displayText});addMessage("user",displayText,"",attachments);const pending=addMessage("assistant","Thinking…");let replyReceived=false;try{const requestMessages=messages.slice(-40).map(m=>({...m}));const last=requestMessages[requestMessages.length-1];last.content=apiText;if(attachments.length){last.attachments=attachments.map(x=>x.type==="image"?{type:"image_url",image_url:{url:x.data}}:{type:"text",text:"\n\n[Extracted file: "+x.file.name+"]\n"+x.content});}
+const data=await api("/api/chat",{method:"POST",body:JSON.stringify({provider,model,messages:requestMessages,workspaceToolsEnabled:$("allowWorkspaceForReply").checked})});pending.remove();replyReceived=true;messages.push({role:"assistant",content:data.reply});const toolMeta=(data.toolsUsed||[]).length?" · Workspace: "+[...new Set(data.toolsUsed)].join(", "):"";addMessage("assistant",data.reply,provider+" · "+model+toolMeta);speakReply(data.reply);try{await saveCurrentChat();}catch(saveErr){toast("Cloud save failed: "+saveErr.message);}notifyTaskComplete();}catch(err){if(!replyReceived){pending.remove();messages.pop();addMessage("assistant","Request failed: "+err.message);}toast(err.message);}finally{busy=false;$("send").disabled=false;$("allowWorkspaceForReply").checked=false;if(currentPage==="chat")$("prompt").focus();}}
 $("composer").addEventListener("submit",sendMessage);
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
 document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{$("prompt").value=button.dataset.prompt;$("prompt").focus();}));

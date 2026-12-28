@@ -1,12 +1,12 @@
-const CACHE = "nexus-shell-v10";
+const CACHE = "nexus-shell-v11";
 const SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=8",
-  "./app.js?v=8",
+  "./style.css?v=9",
+  "./app.js?v=9",
   "./manifest.webmanifest",
-  "./1797474570099.png",
-  "./og-image-v2.png"
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", event => {
@@ -28,18 +28,24 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.includes("/api/")) return;
 
-  const networkFirst = req.mode === "navigate" || /\\.(html|js|css)$/.test(url.pathname);
+  const networkFirst = req.mode === "navigate" || /\.(html|js|css)$/.test(url.pathname);
   if (networkFirst) {
     event.respondWith(
       fetch(req).then(response => {
-        if (response.ok) caches.open(CACHE).then(cache => cache.put(req, response.clone()));
+        if (response.ok) {
+          const clone = response.clone();
+          event.waitUntil(caches.open(CACHE).then(cache => cache.put(req, clone)));
+        }
         return response;
-      }).catch(() => caches.match(req).then(cached => cached || caches.match("./index.html")))
+      }).catch(() => caches.match(req).then(cached => cached || (req.mode === "navigate" ? caches.match("./index.html") : Response.error())))
     );
   } else {
     event.respondWith(
       caches.match(req).then(cached => cached || fetch(req).then(response => {
-        if (response.ok) caches.open(CACHE).then(cache => cache.put(req, response.clone()));
+        if (response.ok) {
+          const clone = response.clone();
+          event.waitUntil(caches.open(CACHE).then(cache => cache.put(req, clone)));
+        }
         return response;
       }))
     );

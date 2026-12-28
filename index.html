@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="https://shashwat0213.github.io/Ai2/og-image-v2.png">
 <link rel="canonical" href="https://shashwat0213.github.io/Ai2/">
 <title>NEXUS AI — Personal AI Assistant</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./1797474570099.png"><link rel="stylesheet" href="./style.css?v=8">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
 <section id="authScreen" class="auth-screen">
@@ -29,9 +29,9 @@
     <div class="brand auth-brand"><b>N</b><span>NEXUS AI<small>YOUR PERSONAL AI ASSISTANT</small></span></div>
     <div class="auth-heading"><h1 id="authTitle">Welcome back</h1><p id="authSubtitle">Sign in to continue to your AI workspace.</p></div>
     <form id="authForm">
-      <label id="nameLabel" class="form-label" hidden>Full name</label><input id="displayName" autocomplete="name" placeholder="Your name" hidden>
-      <label class="form-label">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-      <label class="form-label">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password" minlength="6" required>
+      <label id="nameLabel" class="form-label" for="displayName" hidden>Full name</label><input id="displayName" autocomplete="name" placeholder="Your name" hidden>
+      <label class="form-label" for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <label class="form-label" for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password" minlength="6" required>
       <button class="primary full" id="authSubmit" type="submit">Sign in</button>
     </form>
     <button id="forgotPassword" class="text-button">Forgot password?</button>
@@ -147,5 +147,5 @@
   </nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=8"></script>
+<script type="module" src="./app.js?v=9"></script>
 </body></html> 

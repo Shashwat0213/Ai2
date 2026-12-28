@@ -14,10 +14,11 @@ const app = express();
 const PORT = process.env.PORT || 10000;
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "https://shashwat0213.github.io").split(",").map(x => x.trim()).filter(Boolean);
 app.disable("x-powered-by");
+app.set("trust proxy", process.env.TRUST_PROXY === "false" ? false : (Number.parseInt(process.env.TRUST_PROXY || "1", 10) || 1));
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin(origin, callback) { if (!origin || allowedOrigins.includes(origin)) return callback(null, true); return callback(new Error("Origin not allowed by CORS")); } }));
 app.use(express.json({ limit: "12mb" }));
-app.use("/api/", rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
+app.use("/api/", rateLimit({ windowMs: 60000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false, skip: req => req.path === "/health" }));
 
 let firebaseReady = false;
 try {
@@ -28,7 +29,7 @@ try {
     firebaseReady = true;
   } else if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
     const serviceAccount = JSON.parse(Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8"));
-    if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id || "workflow-709b0" });
+    if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id || process.env.FIREBASE_PROJECT_ID || "workflow-709b0" });
     firebaseReady = true;
   }
 } catch (error) { console.error("Firebase Admin initialization failed:", error.message); }
@@ -90,7 +91,7 @@ const PROVIDERS = {
   openrouter: { key: () => process.env.OPENROUTER_API_KEY, base: "https://openrouter.ai/api/v1" },
   gemini: { key: () => process.env.GEMINI_API_KEY, base: "https://generativelanguage.googleapis.com/v1beta" }
 };
-function providerConfig(name) { const config = PROVIDERS[name]; if (!config) throw new Error("Unsupported provider"); const key = config.key(); if (!key) throw new Error(`${name} API key is not configured in Render Environment Variables`); return { ...config, key }; }
+function providerConfig(name) { if (!Object.hasOwn(PROVIDERS, name)) throw new Error("Unsupported provider"); const config = PROVIDERS[name]; const key = config.key(); if (!key) throw new Error(`${name} API key is not configured in Render Environment Variables`); return { ...config, key }; }
 async function parseProviderResponse(response) { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data?.error?.message || data?.message || `Provider HTTP ${response.status}`); return data; }
 async function requireAuth(req, res, next) {
   try {
@@ -117,16 +118,26 @@ app.post("/api/google/oauth/start", requireAuth, async (req, res) => {
   } catch (error) { res.status(400).json({ error: error.message || "Could not start Google connection." }); }
 });
 app.get("/api/google/oauth/callback", async (req, res) => {
+  const redirectWithStatus = status => {
+    try {
+      const target = new URL(FRONTEND_URL);
+      target.searchParams.set("workspace", status);
+      return res.redirect(302, target.toString());
+    } catch {
+      return res.redirect(302, `${FRONTEND_URL}${FRONTEND_URL.includes("?") ? "&" : "?"}workspace=${encodeURIComponent(status)}`);
+    }
+  };
   try {
     if (!googleOAuthConfigured() || !firebaseReady) throw new Error("Google Workspace OAuth is not configured.");
     if (req.query.error) throw new Error("Google authorization was cancelled or denied.");
+    if (typeof req.query.state !== "string" || typeof req.query.code !== "string" || !req.query.code) throw new Error("OAuth callback parameters are invalid.");
     const payload = verifyOAuthState(req.query.state);
     const stateRef = admin.firestore().collection("users").doc(payload.uid).collection("oauthStates").doc(payload.nonce);
     const stateSnap = await stateRef.get();
     if (!stateSnap.exists) throw new Error("OAuth request expired or was already used. Please try again.");
     await stateRef.delete();
     const oauth = getGoogleOAuthClient();
-    const { tokens } = await oauth.getToken(String(req.query.code || ""));
+    const { tokens } = await oauth.getToken(req.query.code);
     if (!tokens.access_token) throw new Error("Google did not return an access token.");
     const previous = await userGoogleDoc(payload.uid).get();
     let previousTokens = {};
@@ -141,10 +152,10 @@ app.get("/api/google/oauth/callback", async (req, res) => {
       connectedAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
-    res.redirect(302, `${FRONTEND_URL}${FRONTEND_URL.includes("?") ? "&" : "?"}workspace=connected`);
+    return redirectWithStatus("connected");
   } catch (error) {
     console.error("Google OAuth callback failed:", error.message);
-    res.redirect(302, `${FRONTEND_URL}${FRONTEND_URL.includes("?") ? "&" : "?"}workspace=error`);
+    return redirectWithStatus("error");
   }
 });
 app.get("/api/google/status", requireAuth, async (req, res) => {
@@ -213,6 +224,7 @@ async function getWorkspaceClient(uid) {
   oauth.on("tokens", async updated => {
     try {
       const latest = { ...credentials, ...updated, refresh_token: updated.refresh_token || credentials.refresh_token };
+      Object.assign(credentials, latest);
       await ref.set({ encryptedTokens: encryptGoogleTokens(latest), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
     } catch (error) { console.error("Google token refresh persistence failed:", error.message); }
   });
@@ -278,13 +290,16 @@ async function executeWorkspaceTool(uid, toolName, args = {}) {
     const drive = google.drive({ version: "v3", auth: oauth });
     const meta = await drive.files.get({ fileId: id, fields: "id,name,mimeType,webViewLink" });
     const mime = meta.data.mimeType;
+    const textOpts = { responseType: "text", transformResponse: [data => data] };
     if (mime === "application/vnd.google-apps.document") {
-      const exported = await drive.files.export({ fileId: id, mimeType: "text/plain" }, { responseType: "text" });
-      return { tool: toolName, file: { id, name: meta.data.name, mimeType: mime, webViewLink: meta.data.webViewLink || "" }, text: String(exported.data || "").slice(0, 18000) };
+      const exported = await drive.files.export({ fileId: id, mimeType: "text/plain" }, textOpts);
+      const raw = Buffer.isBuffer(exported.data) ? exported.data.toString("utf8") : (typeof exported.data === "string" ? exported.data : JSON.stringify(exported.data ?? "", null, 2));
+      return { tool: toolName, file: { id, name: meta.data.name, mimeType: mime, webViewLink: meta.data.webViewLink || "" }, text: raw.slice(0, 18000) };
     }
     if (mime === "text/plain") {
-      const downloaded = await drive.files.get({ fileId: id, alt: "media" }, { responseType: "text" });
-      return { tool: toolName, file: { id, name: meta.data.name, mimeType: mime, webViewLink: meta.data.webViewLink || "" }, text: String(downloaded.data || "").slice(0, 18000) };
+      const downloaded = await drive.files.get({ fileId: id, alt: "media" }, textOpts);
+      const raw = Buffer.isBuffer(downloaded.data) ? downloaded.data.toString("utf8") : (typeof downloaded.data === "string" ? downloaded.data : JSON.stringify(downloaded.data ?? "", null, 2));
+      return { tool: toolName, file: { id, name: meta.data.name, mimeType: mime, webViewLink: meta.data.webViewLink || "" }, text: raw.slice(0, 18000) };
     }
     throw new Error("Preview supports Google Docs and text/plain files only. Other file types are not downloaded.");
   }
@@ -352,17 +367,63 @@ app.post("/api/mcp", requireAuth, async (req, res) => {
 // configuration and optional bearer credential are isolated in their own Firestore path.
 const mcpCollection = uid => admin.firestore().collection("users").doc(uid).collection("mcpServers");
 const mcpSafeName = value => String(value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").slice(0, 40);
+function expandIpv6(ip) {
+  const lower = ip.toLowerCase().split("%")[0];
+  if (lower.includes(".")) {
+    const lastColon = lower.lastIndexOf(":");
+    const v4 = lower.slice(lastColon + 1);
+    if (!net.isIPv4(v4)) return null;
+    const o = v4.split(".").map(Number);
+    const hex = `${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
+    return expandIpv6(lower.slice(0, lastColon + 1) + hex);
+  }
+  const halves = lower.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (fill < 0) return null;
+  const groups = [...left, ...Array(fill).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+  return groups.map(g => Number.parseInt(g, 16));
+}
 function isPrivateAddress(ip) {
-  if (net.isIPv4(ip)) { const p=ip.split('.').map(Number); return p[0]===10 || p[0]===127 || p[0]===0 || (p[0]===169&&p[1]===254) || (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===192&&p[1]===168) || (p[0]===100&&p[1]>=64&&p[1]<=127) || p[0]>=224; }
-  if (net.isIPv6(ip)) { const x=ip.toLowerCase(); return x==='::1' || x==='::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80:') || x.startsWith('::ffff:127.') || x.startsWith('::ffff:10.') || x.startsWith('::ffff:192.168.'); }
+  if (net.isIPv4(ip)) {
+    const p = ip.split(".").map(Number);
+    return p[0] === 10 || p[0] === 127 || p[0] === 0
+      || (p[0] === 169 && p[1] === 254)
+      || (p[0] === 172 && p[1] >= 16 && p[1] <= 31)
+      || (p[0] === 192 && p[1] === 168)
+      || (p[0] === 100 && p[1] >= 64 && p[1] <= 127)
+      || (p[0] === 192 && p[1] === 0 && (p[2] === 0 || p[2] === 2))
+      || (p[0] === 198 && (p[1] === 18 || p[1] === 19))
+      || (p[0] === 198 && p[1] === 51 && p[2] === 100)
+      || (p[0] === 203 && p[1] === 0 && p[2] === 113)
+      || p[0] >= 224;
+  }
+  if (net.isIPv6(ip)) {
+    const g = expandIpv6(ip);
+    if (!g) return true;
+    const isZeroPrefix = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+    // :: (unspecified) and ::1 (loopback)
+    if (isZeroPrefix && g[5] === 0 && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
+    // ::ffff:0:0/96 (IPv4-mapped IPv6) and ::0:0:x.x.x.x (IPv4-compatible IPv6)
+    if (isZeroPrefix && (g[5] === 0xffff || g[5] === 0)) {
+      const mapped = `${(g[6] >> 8) & 0xff}.${g[6] & 0xff}.${(g[7] >> 8) & 0xff}.${g[7] & 0xff}`;
+      return isPrivateAddress(mapped);
+    }
+    // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast)
+    if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00) return true;
+    return false;
+  }
   return true;
 }
 async function validateMcpUrl(raw) {
   let u; try { u=new URL(String(raw||'')); } catch { throw new Error('Enter a valid MCP server URL.'); }
   if (u.protocol !== 'https:') throw new Error('External MCP servers must use HTTPS.');
   if (u.username || u.password || u.search || u.hash) throw new Error('MCP URL cannot contain credentials, query parameters or fragments.');
-  const host=u.hostname.toLowerCase().replace(/^\[|\]$/g,'');
-  if (host==='localhost' || host.endsWith('.localhost') || host.endsWith('.local') || net.isIP(host) && isPrivateAddress(host)) throw new Error('Private/local MCP hosts are blocked for security.');
+  const host=u.hostname.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.+$/,'');
+  if (!host || host==='localhost' || host.endsWith('.localhost') || host.endsWith('.local') || net.isIP(host) && isPrivateAddress(host)) throw new Error('Private/local MCP hosts are blocked for security.');
   const records=await dns.lookup(host,{all:true,verbatim:true});
   if (!records.length || records.some(r=>isPrivateAddress(r.address))) throw new Error('MCP host resolves to a private or reserved IP address.');
   return u;
@@ -400,7 +461,14 @@ async function initializeMcpServer(uid, data) {
   return {tools,sessionId:listed.sessionId||init.sessionId,serverInfo:init.result.serverInfo||{name:data.name,version:'unknown'},protocolVersion:init.result.protocolVersion||'unknown'};
 }
 function mcpPublicTool(serverId, tool) {
-  const localName=`mcp_${String(serverId).replace(/-/g,'_')}_${String(tool.name||'').replace(/[^a-zA-Z0-9_]/g,'_')}`.slice(0,64);
+  const safeServer = String(serverId).replace(/-/g, '_');
+  const safeTool = String(tool.name || '').replace(/[^a-zA-Z0-9_]/g, '_');
+  const raw = `mcp_${safeServer}_${safeTool}`;
+  let localName = raw;
+  if (raw.length > 64) {
+    const hash = crypto.createHash('sha256').update(`${serverId}:${tool.name || ''}`).digest('hex').slice(0, 8);
+    localName = `${raw.slice(0, 55).replace(/_+$/, '')}_${hash}`;
+  }
   return {name:localName,description:`External MCP tool (${serverId}): ${String(tool.description||tool.name||'').slice(0,500)}. Only enabled tools explicitly marked read-only by the account owner are available to AI.`,inputSchema:tool.inputSchema||{type:'object',properties:{}},serverId,remoteName:tool.name};
 }
 app.get('/api/mcp/servers',requireAuth,async(req,res)=>{
@@ -413,7 +481,7 @@ app.post('/api/mcp/servers',requireAuth,async(req,res)=>{
     if(name.length<2) return res.status(400).json({error:'Server name must be at least 2 characters.'});
     if(token.length>4000) return res.status(400).json({error:'Credential is too long.'});
     await validateMcpUrl(url);
-    const id=mcpSafeName(name).toLowerCase()+'-'+crypto.randomBytes(4).toString('hex');
+    const id=(mcpSafeName(name).toLowerCase()||'server')+'-'+crypto.randomBytes(4).toString('hex');
     const data={name,url,connected:false,tools:[],createdAt:admin.firestore.FieldValue.serverTimestamp(),updatedAt:admin.firestore.FieldValue.serverTimestamp()};
     if(token) data.encryptedToken=encryptGoogleTokens({token});
     const init=await initializeMcpServer(req.user.uid,data);
@@ -455,15 +523,24 @@ function canonicalToolName(name) {
   return WORKSPACE_TOOLS.some(tool => tool.name === candidate) ? candidate : "";
 }
 function toGeminiSchema(schema) {
+  if (!schema || typeof schema !== "object") return { type: "STRING" };
   const typeMap = { object: "OBJECT", string: "STRING", integer: "INTEGER", number: "NUMBER", boolean: "BOOLEAN", array: "ARRAY" };
-  const result = { type: typeMap[schema.type] || "STRING" };
-  if (schema.description) result.description = schema.description;
-  if (schema.required) result.required = schema.required;
-  if (schema.properties) result.properties = Object.fromEntries(Object.entries(schema.properties).map(([key, value]) => [key, toGeminiSchema(value)]));
-  if (schema.items) result.items = toGeminiSchema(schema.items);
-  if (schema.maxLength) result.maxLength = schema.maxLength;
-  if (schema.minimum !== undefined) result.minimum = schema.minimum;
-  if (schema.maximum !== undefined) result.maximum = schema.maximum;
+  const rawType = Array.isArray(schema.type) ? schema.type.find(t => t !== "null") : schema.type;
+  const inferredType = rawType || (schema.properties ? "object" : schema.items ? "array" : "string");
+  const result = { type: typeMap[inferredType] || "STRING" };
+  if (schema.description) result.description = String(schema.description);
+  if (Array.isArray(schema.enum) && schema.enum.length && result.type === "STRING") result.enum = schema.enum.map(String);
+  if (schema.properties && typeof schema.properties === "object" && result.type === "OBJECT") {
+    const entries = Object.entries(schema.properties);
+    if (entries.length) result.properties = Object.fromEntries(entries.map(([key, value]) => [key, toGeminiSchema(value)]));
+  }
+  if (Array.isArray(schema.required) && result.properties) {
+    const validRequired = schema.required.filter(key => Object.hasOwn(result.properties, key));
+    if (validRequired.length) result.required = validRequired;
+  }
+  if (schema.items && result.type === "ARRAY") result.items = toGeminiSchema(schema.items);
+  if (schema.minimum !== undefined && (result.type === "INTEGER" || result.type === "NUMBER")) result.minimum = schema.minimum;
+  if (schema.maximum !== undefined && (result.type === "INTEGER" || result.type === "NUMBER")) result.maximum = schema.maximum;
   return result;
 }
 function modelToolDefinitions(mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
@@ -479,12 +556,18 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   const working = initialMessages.map(message => ({ ...message }));
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
-    const providerMessages=working.map(m=>{if(!m.attachments?.length)return {role:m.role,content:m.content};const content=[{type:"text",text:m.content||"Please analyse the attached file."},...m.attachments.map(a=>a.type==="text"?{type:"text",text:a.text}:{type:"image_url",image_url:a.image_url})];return {role:m.role,content};});
+    const providerMessages = working.map(m => {
+      if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.content };
+      if (Array.isArray(m.tool_calls) && m.tool_calls.length) return { role: "assistant", content: m.content ?? null, tool_calls: m.tool_calls };
+      if (!m.attachments?.length) return { role: m.role, content: m.content };
+      const content = [{ type: "text", text: m.content || "Please analyse the attached file." }, ...m.attachments.map(a => a.type === "text" ? { type: "text", text: a.text } : { type: "image_url", image_url: a.image_url })];
+      return { role: m.role, content };
+    });
     const body = { model, messages: providerMessages, temperature: 0.7, max_tokens: 4096 };
     if (allowTools) body.tools = modelToolDefinitions(mcpTools,workspaceTools);
     const headers = { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" };
     if (config.name === "openrouter") { headers["HTTP-Referer"] = process.env.SITE_URL || "https://shashwat0213.github.io/Ai2/"; headers["X-Title"] = "NEXUS AI"; }
-    const data = await parseProviderResponse(await fetch(`${config.base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body) }));
+    const data = await parseProviderResponse(await fetch(`${config.base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }));
     const message = data.choices?.[0]?.message;
     if (!message) throw new Error("AI provider returned an invalid response.");
     const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
@@ -494,7 +577,7 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
     }
     if (!allowTools) throw new Error("The model requested a Workspace tool when tool access was not enabled.");
     if (calls.length > 3) throw new Error("The model requested too many Workspace tools in one step.");
-    working.push(message);
+    working.push({ role: "assistant", content: message.content ?? null, tool_calls: calls });
     for (const call of calls) {
       const providerName = call.function?.name || "";
       const name = canonicalToolName(providerName);
@@ -511,20 +594,33 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
 async function runGeminiChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
-  const contents = initialMessages.map(item => { const parts=[{text:item.content||""}];for(const a of item.attachments||[]){if(a.type==="text")parts.push({text:String(a.text||"").slice(0,24000)});else if(a.type==="image_url"){const url=a.image_url?.url||"",m=url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);if(m)parts.push({inlineData:{mimeType:m[1],data:m[2]}});}}return {role:item.role==="assistant"?"model":"user",parts};});
+  const contents = initialMessages.map(item => {
+    const parts = [];
+    if (item.content) parts.push({ text: item.content });
+    for (const a of item.attachments || []) {
+      if (a.type === "text") parts.push({ text: String(a.text || "").slice(0, 24000) });
+      else if (a.type === "image_url") {
+        const url = a.image_url?.url || "", m = url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+        if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+      }
+    }
+    if (!parts.length) parts.push({ text: "Please analyse the attached file." });
+    return { role: item.role === "assistant" ? "model" : "user", parts };
+  });
   const toolsUsed = [];
   for (let turn = 0; turn < 4; turn++) {
     const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } };
     if (allowTools) body.tools = [{ functionDeclarations: geminiToolDefinitions(mcpTools,workspaceTools) }];
     const url = `${config.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.key)}`;
-    const data = await parseProviderResponse(await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    const data = await parseProviderResponse(await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }));
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
     const calls = parts.filter(part => part.functionCall?.name);
-    if (!calls.length) return { reply: parts.map(part => part.text || "").join(""), toolsUsed };
+    if (!calls.length) return { reply: parts.filter(part => !part.thought).map(part => part.text || "").join(""), toolsUsed };
     if (!allowTools) throw new Error("The model requested a Workspace tool when tool access was not enabled.");
     if (calls.length > 3) throw new Error("The model requested too many Workspace tools in one step.");
     contents.push({ role: "model", parts });
+    const responseParts = [];
     for (const part of calls) {
       const providerName = part.functionCall.name;
       const name = canonicalToolName(providerName);
@@ -533,8 +629,9 @@ async function runGeminiChat(config, model, initialMessages, uid, allowTools, mc
       let result;
       try { result = name ? await executeWorkspaceTool(uid, name, part.functionCall.args || {}) : await executeAiMcpTool(uid, external, part.functionCall.args || {}); toolsUsed.push(name || external.name); }
       catch (error) { result = { error: error.message || "Tool execution failed." }; }
-      contents.push({ role: "function", parts: [{ functionResponse: { name: providerName, response: { result } } }] });
+      responseParts.push({ functionResponse: { name: providerName, response: { result } } });
     }
+    contents.push({ role: "user", parts: responseParts });
   }
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
@@ -543,7 +640,7 @@ app.post("/api/chat", requireAuth, async (req, res) => {
     const name = String(req.body?.provider || "").toLowerCase(), model = String(req.body?.model || ""), rawMessages = req.body?.messages;
     if (!model || model.length > 180) return res.status(400).json({ error: "Choose a valid model." });
     if (!Array.isArray(rawMessages) || !rawMessages.length || rawMessages.length > 40) return res.status(400).json({ error: "Conversation must contain 1–40 messages." });
-    const messages = rawMessages.map(item => {const content=String(item.content||"").slice(0,12000);const attachments=Array.isArray(item.attachments)?item.attachments.slice(0,5).map(a=>{if(a.type==="text")return {type:"text",text:String(a.text||"").slice(0,24000)};if(a.type==="image_url"){const url=String(a.image_url?.url||"");if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url)||url.length>7*1024*1024)throw new Error("Invalid or oversized image attachment.");return {type:"image_url",image_url:{url}};}return null;}).filter(Boolean):[];return {role:item.role==="assistant"?"assistant":"user",content,attachments};});
+    const messages = rawMessages.map(item => {if(!item||typeof item!=="object")throw new Error("Invalid message format.");const content=String(item.content||"").slice(0,12000);const attachments=Array.isArray(item.attachments)?item.attachments.slice(0,5).map(a=>{if(!a||typeof a!=="object")return null;if(a.type==="text")return {type:"text",text:String(a.text||"").slice(0,24000)};if(a.type==="image_url"){const url=String(a.image_url?.url||"");if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url)||url.length>7*1024*1024)throw new Error("Invalid or oversized image attachment.");return {type:"image_url",image_url:{url}};}return null;}).filter(Boolean):[];return {role:item.role==="assistant"?"assistant":"user",content,attachments};});
     if (messages.some(item => !item.content.trim() && !item.attachments.length)) return res.status(400).json({ error: "Empty messages are not allowed." });
     const config = providerConfig(name);
     const allowTools = req.body?.workspaceToolsEnabled === true;
@@ -565,5 +662,8 @@ app.post("/api/chat", requireAuth, async (req, res) => {
   } catch (error) { res.status(400).json({ error: error.message || "Request failed." }); }
 });
 app.get("/", (_req, res) => res.json({ app: "NEXUS AI API", status: "running", firebaseAdmin: firebaseReady, endpoints: ["/api/health", "/api/models/:provider", "/api/chat", "/api/google/*", "/api/workspace/*", "/api/mcp"] }));
-app.use((error, _req, res, _next) => res.status(error.message?.includes("CORS") ? 403 : 500).json({ error: error.message || "Internal server error" }));
+app.use((error, _req, res, _next) => {
+  const status = error.message?.includes("CORS") ? 403 : (error.status || error.statusCode || 500);
+  res.status(status).json({ error: status === 413 ? "Request payload is too large." : (error.type === "entity.parse.failed" ? "Invalid JSON request body." : (error.message || "Internal server error")) });
+});
 app.listen(PORT, "0.0.0.0", () => console.log(`NEXUS AI backend listening on ${PORT}; Firebase Admin: ${firebaseReady}`));
