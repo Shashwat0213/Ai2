@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Mic
@@ -431,6 +432,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onToggleMic = { requestMicThen { vm.toggleListening() } },
                     onRemoveAttachment = vm::removeAttachment,
                     onOpenModelSheet = { vm.setShowModelSheet(true) },
+                    onOpenPlugins = { vm.setPage(AppPage.CONNECTIONS) },
                     onQuickPrompt = vm::setPromptDraft,
                     onCopied = vm::showToast
                 )
@@ -454,7 +456,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onUpdateMcpTool = vm::updateMcpTool,
                     onCallMcpTool = vm::callMcpTool,
                     onDeleteMcp = vm::deleteMcpServer,
-                    onToggleAdvancedMcp = vm::toggleAdvancedMcp
+                    onQuickPhoneCommand = vm::runQuickPhoneCommand
                 )
 
                 AppPage.VOICE -> VoiceScreen(
@@ -511,49 +513,44 @@ private fun AppTopBar(
     onNewChat: () -> Unit
 ) {
     val colors = Nexus.colors
-    Column(modifier = Modifier.fillMaxWidth().background(colors.surface).statusBarsPadding()) {
+    Column(modifier = Modifier.fillMaxWidth().background(colors.bg).statusBarsPadding()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Image(
                 painter = painterResource(R.drawable.nexus_logo),
                 contentDescription = "NEXUS AI",
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
             )
-            Spacer(Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("NEXUS AI", color = colors.text, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 0.5.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (state.backendOnline) colors.green else colors.warning)
-                    )
-                    Text(
-                        state.backendStatus,
-                        color = colors.muted,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            Spacer(Modifier.width(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("NEXUS", color = colors.text, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 0.6.sp)
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (state.backendOnline) colors.green else colors.warning)
+                )
             }
 
             val toolsEnabled = state.toolsToggleAvailable
             val toolsActive = state.allowToolsForReply && toolsEnabled
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (toolsActive) colors.cyan.copy(alpha = 0.2f) else colors.surfaceAlt)
-                    .border(1.dp, if (toolsActive) colors.cyan else colors.border, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(if (toolsActive) colors.cyan.copy(alpha = 0.16f) else colors.surface)
+                    .border(1.dp, if (toolsActive) colors.cyan else colors.border, RoundedCornerShape(99.dp))
                     .clickable(enabled = toolsEnabled) { onToggleTools() }
-                    .padding(horizontal = 9.dp, vertical = 7.dp)
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
             ) {
                 Icon(
                     Icons.Rounded.Hub,
@@ -562,35 +559,27 @@ private fun AppTopBar(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    "Tools",
+                    if (toolsActive) "Tools ON" else "Tools",
                     color = if (toolsEnabled) (if (toolsActive) colors.cyan else colors.text) else colors.muted.copy(alpha = 0.45f),
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(Modifier.width(7.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(Modifier.width(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceAlt)
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, CircleShape)
                     .clickable { onNewChat() }
-                    .padding(horizontal = 9.dp, vertical = 7.dp)
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = colors.cyan, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(2.dp))
-                Text("New", color = colors.text, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = colors.cyan, modifier = Modifier.size(19.dp))
             }
         }
-        // Subtle gradient accent line
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.cyan.copy(alpha = 0.45f), colors.violet.copy(alpha = 0.45f), Color.Transparent)))
-        )
+        HorizontalDivider(color = colors.border.copy(alpha = 0.45f))
     }
 }
 
@@ -601,18 +590,25 @@ private fun AppBottomBar(
     onSelectPage: (AppPage) -> Unit
 ) {
     val colors = Nexus.colors
-    Column(modifier = Modifier.fillMaxWidth().background(colors.surface)) {
-        HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.bg)
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .clip(RoundedCornerShape(99.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(99.dp))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             val items = listOf(
                 Triple(AppPage.CHAT, Icons.Rounded.ChatBubbleOutline, false),
-                Triple(AppPage.CONNECTIONS, Icons.Rounded.Hub, googleConnected),
+                Triple(AppPage.CONNECTIONS, Icons.Rounded.Extension, googleConnected),
                 Triple(AppPage.VOICE, Icons.Rounded.Mic, false),
                 Triple(AppPage.MORE, Icons.Rounded.GridView, false)
             )
@@ -620,22 +616,18 @@ private fun AppBottomBar(
                 val active = currentPage == page
                 val pillBg by animateColorAsState(if (active) colors.cyan.copy(alpha = 0.16f) else Color.Transparent, label = "pillBg")
                 val tint by animateColorAsState(if (active) colors.cyan else colors.muted, label = "tint")
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(pillBg)
                         .clickable { onSelectPage(page) }
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = 10.dp, horizontal = 6.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(pillBg)
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    ) {
-                        Icon(icon, contentDescription = page.label, tint = tint, modifier = Modifier.size(21.dp))
+                    Box {
+                        Icon(icon, contentDescription = page.label, tint = tint, modifier = Modifier.size(19.dp))
                         if (showDot) {
                             Box(
                                 modifier = Modifier
@@ -646,13 +638,16 @@ private fun AppBottomBar(
                             )
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        page.label,
-                        color = tint,
-                        fontSize = 10.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                    )
+                    if (active) {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            page.label,
+                            color = tint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

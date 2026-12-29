@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
@@ -83,92 +84,109 @@ fun MoreScreen(
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out of NEXUS AI?") },
+            containerColor = colors.surface,
+            title = { Text("Sign out of NEXUS AI?", color = colors.text, fontWeight = FontWeight.Bold) },
             confirmButton = {
                 TextButton(onClick = { confirmSignOut = false; onSignOut() }) {
-                    Text("Sign out", color = colors.danger)
+                    Text("Sign out", color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel", color = colors.muted) } }
         )
     }
 
     deleteTargetId?.let { id ->
         AlertDialog(
             onDismissRequest = { deleteTargetId = null },
-            title = { Text("Delete conversation?") },
-            text = { Text("This will remove the chat from your cloud history.") },
+            containerColor = colors.surface,
+            title = { Text("Delete conversation?", color = colors.text, fontWeight = FontWeight.Bold) },
+            text = { Text("This will remove the chat from your cloud history.", color = colors.muted) },
             confirmButton = {
                 TextButton(onClick = { deleteTargetId = null; onDeleteChat(id) }) {
-                    Text("Delete", color = colors.danger)
+                    Text("Delete", color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = { TextButton(onClick = { deleteTargetId = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleteTargetId = null }) { Text("Cancel", color = colors.muted) } }
         )
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column {
-                Text("PERSONALIZE YOUR SPACE", color = colors.cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Text("More", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Account, smart AI routing, preferences & history.", color = colors.muted, fontSize = 12.sp)
+                Text("SETTINGS & HISTORY", color = colors.cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
+                Text("More", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
             }
         }
 
-        // Account Card
+        // Elevated Profile Card
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-                    .padding(14.dp)
-            ) {
-                val photo = state.session?.photoUrl
-                if (!photo.isNullOrBlank()) {
-                    AsyncImage(
-                        model = photo,
-                        contentDescription = "Profile photo",
-                        modifier = Modifier.size(46.dp).clip(CircleShape)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            if (colors.isDark) listOf(Color(0xFF101C36), colors.surface)
+                            else listOf(Color(0xFFEEF4FF), colors.surface)
+                        )
                     )
-                } else {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(colors.blue, colors.violet)))
-                    ) {
-                        Text(state.session?.initial ?: "N", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    .border(1.dp, colors.border, RoundedCornerShape(22.dp))
+                    .padding(16.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(colors.cyan, colors.violet)))
+                        .padding(2.dp)
+                ) {
+                    val photo = state.session?.photoUrl
+                    if (!photo.isNullOrBlank()) {
+                        AsyncImage(
+                            model = photo,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape).background(colors.surface)
+                        ) {
+                            Text(state.session?.initial ?: "N", color = colors.cyan, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                        }
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(state.session?.displayName ?: "NEXUS User", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(state.session?.email.orEmpty(), color = colors.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(state.session?.displayName ?: "NEXUS User", color = colors.text, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                    Text(state.session?.email.orEmpty(), color = colors.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(colors.green))
-                        Text("Online", color = colors.green, fontSize = 10.sp)
+                        Text("Synced · Cloud active", color = colors.green, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                OutlinedButton(onClick = { confirmSignOut = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = colors.danger, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Out", color = colors.danger, fontSize = 11.sp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.danger.copy(alpha = 0.12f))
+                        .clickable { confirmSignOut = true }
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = colors.danger, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        // Smart AI Configuration
+        // Smart AI Engine
         item {
-            SettingsCard(Icons.Rounded.AutoAwesome, "Smart AI routing", "Auto switches to Vision, Code, Reasoning & Fast") {
+            SettingsCard(Icons.Rounded.AutoAwesome, "Smart AI engine", "Auto chooses Vision, Code, Reasoning & Fast") {
                 ChipRow(
                     label = "Mode",
                     options = listOf("auto" to "⚡ Auto (Smart)", "manual" to "Manual"),
@@ -182,7 +200,7 @@ fun MoreScreen(
                     selected = state.prefs.provider,
                     onSelect = onProviderChange
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = colors.border)
                 SelectRow(
                     label = "Fallback / manual model",
@@ -194,34 +212,28 @@ fun MoreScreen(
             }
         }
 
-        // App Preferences
+        // Appearance & Behavior
         item {
-            SettingsCard(Icons.Rounded.Tune, "App preferences", "Personalize your NEXUS experience") {
+            SettingsCard(Icons.Rounded.Tune, "Appearance & behavior", "Customize how NEXUS looks and responds") {
                 ChipRow(
                     label = "Theme",
                     options = listOf("dark" to "Dark", "light" to "Light", "system" to "System"),
                     selected = state.prefs.themeMode,
                     onSelect = onThemeChange
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Auto Hindi / Hinglish / Indian English", state.prefs.autoLanguage, onAutoLanguageChange)
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Completion notifications", state.prefs.notifyDone, onNotifyDoneChange)
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Hey NEXUS (background voice)", state.wakeWordEnabled, onWakeWordChange)
-                Text(
-                    "Runs as a foreground service with a visible notification and Stop button so you can control your phone from any app.",
-                    color = colors.muted,
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
             }
         }
 
         // App Updates
         item {
-            SettingsCard(Icons.Rounded.SystemUpdate, "App updates", "Get new features directly inside the app") {
+            SettingsCard(Icons.Rounded.SystemUpdate, "App updates", "Permanent release signing enabled") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -229,48 +241,49 @@ fun MoreScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Installed version", color = colors.muted, fontSize = 11.sp)
-                        Text("v${BuildConfig.VERSION_NAME}", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Text("v${BuildConfig.VERSION_NAME}", color = colors.text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                     }
                     OutlinedButton(
                         onClick = onCheckUpdate,
                         enabled = !state.checkingUpdate,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            if (state.checkingUpdate) "Checking…" else "Check for updates",
+                            if (state.checkingUpdate) "Checking…" else "Check updates",
                             color = if (state.checkingUpdate) colors.muted else colors.cyan,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
         }
 
-        // Chat History Header + Search
+        // Chat History
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.History, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Chat history (${state.history.size})", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onRefreshHistory) { Text("Refresh", color = colors.cyan, fontSize = 11.sp) }
+                    TextButton(onClick = onRefreshHistory) { Text("Refresh", color = colors.cyan, fontSize = 11.5.sp) }
                 }
                 if (state.history.isNotEmpty()) {
                     OutlinedTextField(
                         value = state.historySearch,
                         onValueChange = onHistorySearchChange,
-                        placeholder = { Text("Search chats…", color = colors.muted, fontSize = 12.sp) },
+                        placeholder = { Text("Search conversations…", color = colors.muted, fontSize = 13.sp) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (state.historySearch.isNotEmpty()) {
                                 IconButton(onClick = { onHistorySearchChange("") }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = colors.muted, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.muted, modifier = Modifier.size(16.dp))
                                 }
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = colors.cyan,
                             unfocusedBorderColor = colors.border,
@@ -306,30 +319,29 @@ fun MoreScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) colors.cyan.copy(alpha = 0.14f) else colors.surface)
-                        .border(1.dp, if (active) colors.cyan else colors.border, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (active) colors.cyan.copy(alpha = 0.12f) else colors.surface)
+                        .border(1.dp, if (active) colors.cyan.copy(alpha = 0.65f) else colors.border, RoundedCornerShape(15.dp))
                         .clickable { onOpenChat(item.id) }
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                        .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.title, color = colors.text, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${item.provider} · ${item.model.substringAfterLast("/")}", color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(item.title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${item.provider.uppercase()} · ${item.model.substringAfterLast("/")}", color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { deleteTargetId = item.id }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Delete chat", tint = colors.danger, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Delete chat", tint = colors.danger, modifier = Modifier.size(17.dp))
                     }
                 }
             }
         }
 
         item {
-            Spacer(Modifier.height(6.dp))
             Text(
                 "NEXUS AI • Native Android v${BuildConfig.VERSION_NAME}",
                 color = colors.muted,
                 fontSize = 11.sp,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)
             )
         }
     }
@@ -346,22 +358,22 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-            .padding(14.dp)
+            .border(1.dp, colors.border, RoundedCornerShape(20.dp))
+            .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceAlt)
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.cyan.copy(alpha = 0.12f))
             ) {
-                Icon(icon, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(title, color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(subtitle, color = colors.muted, fontSize = 10.sp)
+                Text(title, color = colors.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(subtitle, color = colors.muted, fontSize = 10.5.sp)
             }
         }
         HorizontalDivider(color = colors.border, modifier = Modifier.padding(bottom = 10.dp))
@@ -379,22 +391,29 @@ fun ChipRow(
     val colors = Nexus.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.bg)
+                .padding(4.dp)
+        ) {
             options.forEach { (value, text) ->
                 val active = value == selected
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) colors.cyan.copy(alpha = 0.2f) else colors.bg)
-                        .border(1.dp, if (active) colors.cyan else colors.border, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) colors.surfaceAlt else Color.Transparent)
+                        .border(1.dp, if (active) colors.cyan.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(9.dp))
                         .clickable { onSelect(value) }
                         .padding(vertical = 9.dp, horizontal = 6.dp)
                 ) {
                     Text(
                         text,
-                        color = if (active) colors.cyan else colors.text,
+                        color = if (active) colors.cyan else colors.muted,
                         fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
@@ -426,15 +445,18 @@ private fun SelectRow(
                 .padding(vertical = 10.dp)
         ) {
             Text(label, color = colors.text, fontSize = 12.5.sp)
-            Text(
-                text = selectedLabel,
-                color = colors.cyan,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = selectedLabel,
+                    color = colors.cyan,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, text) ->

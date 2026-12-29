@@ -163,7 +163,7 @@ data class AppPreferences(
 
 enum class AppPage(val label: String) {
     CHAT("Chat"),
-    CONNECTIONS("Connections"),
+    CONNECTIONS("Plugins"),
     VOICE("Voice"),
     MORE("More")
 }

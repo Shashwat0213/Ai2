@@ -37,83 +37,91 @@ data class NexusColors(
     val userBubbleStart: Color,
     val userBubbleEnd: Color,
     val userBubbleText: Color,
-    val assistantBubble: Color
+    val assistantBubble: Color,
+    val isDark: Boolean
 )
 
+// Obsidian Studio — refined, high-contrast, flagship dark aesthetic
 val DarkNexusColors = NexusColors(
-    bg = Color(0xFF070B18),
-    surface = Color(0xFF0D1528),
-    surfaceAlt = Color(0xFF111D34),
-    border = Color(0xFF243554),
-    text = Color(0xFFF1F5FF),
-    muted = Color(0xFF93A4C2),
-    cyan = Color(0xFF42DFF1),
-    blue = Color(0xFF277CF4),
-    violet = Color(0xFF916BFF),
-    green = Color(0xFF36D69B),
-    danger = Color(0xFFFF9AA8),
-    warning = Color(0xFFFFD58B),
-    codeBg = Color(0xFF070D18),
-    codeText = Color(0xFF9EE5FF),
-    userBubbleStart = Color(0xFF174B83),
-    userBubbleEnd = Color(0xFF26366C),
-    userBubbleText = Color(0xFFF4F8FF),
-    assistantBubble = Color(0xFF111D32)
+    bg = Color(0xFF060912),
+    surface = Color(0xFF0E1424),
+    surfaceAlt = Color(0xFF151E34),
+    border = Color(0xFF1F2B47),
+    text = Color(0xFFF4F7FC),
+    muted = Color(0xFF8D9EBA),
+    cyan = Color(0xFF38E1F2),
+    blue = Color(0xFF3B82F6),
+    violet = Color(0xFF8B6CFF),
+    green = Color(0xFF2FD196),
+    danger = Color(0xFFFF8FA3),
+    warning = Color(0xFFFFCF70),
+    codeBg = Color(0xFF090E1B),
+    codeText = Color(0xFFA5E8FF),
+    userBubbleStart = Color(0xFF2563EB),
+    userBubbleEnd = Color(0xFF6D4AFF),
+    userBubbleText = Color(0xFFFFFFFF),
+    assistantBubble = Color(0xFF0E1424),
+    isDark = true
 )
 
+// Porcelain Studio — crisp, airy, editorial light aesthetic
 val LightNexusColors = NexusColors(
-    bg = Color(0xFFF3F6FC),
+    bg = Color(0xFFF5F7FC),
     surface = Color(0xFFFFFFFF),
-    surfaceAlt = Color(0xFFEEF3FB),
-    border = Color(0xFFD8E1EF),
-    text = Color(0xFF17243B),
-    muted = Color(0xFF5C6C85),
-    cyan = Color(0xFF087DA5),
-    blue = Color(0xFF2067B2),
-    violet = Color(0xFF6259E8),
-    green = Color(0xFF129968),
-    danger = Color(0xFFC9354B),
-    warning = Color(0xFF9A6A16),
-    codeBg = Color(0xFF0F192B),
-    codeText = Color(0xFF9EE5FF),
-    userBubbleStart = Color(0xFF2067B2),
-    userBubbleEnd = Color(0xFF354C95),
+    surfaceAlt = Color(0xFFEDF2FA),
+    border = Color(0xFFE2E8F4),
+    text = Color(0xFF101828),
+    muted = Color(0xFF5A6B84),
+    cyan = Color(0xFF087EA4),
+    blue = Color(0xFF2563EB),
+    violet = Color(0xFF5E5CE6),
+    green = Color(0xFF0F9F6E),
+    danger = Color(0xFFDC2626),
+    warning = Color(0xFFB45309),
+    codeBg = Color(0xFF0F172A),
+    codeText = Color(0xFFA5E8FF),
+    userBubbleStart = Color(0xFF2563EB),
+    userBubbleEnd = Color(0xFF5E5CE6),
     userBubbleText = Color(0xFFFFFFFF),
-    assistantBubble = Color(0xFFEDF3FB)
+    assistantBubble = Color(0xFFFFFFFF),
+    isDark = false
 )
 
 val LocalNexusColors = staticCompositionLocalOf { DarkNexusColors }
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF42DFF1),
-    onPrimary = Color(0xFF061522),
-    secondary = Color(0xFF916BFF),
-    background = Color(0xFF070B18),
-    surface = Color(0xFF0D1528),
-    onBackground = Color(0xFFF1F5FF),
-    onSurface = Color(0xFFF1F5FF),
-    outline = Color(0xFF243554),
-    error = Color(0xFFFF9AA8)
+    primary = Color(0xFF38E1F2),
+    onPrimary = Color(0xFF04131D),
+    secondary = Color(0xFF8B6CFF),
+    background = Color(0xFF060912),
+    surface = Color(0xFF0E1424),
+    surfaceVariant = Color(0xFF151E34),
+    onBackground = Color(0xFFF4F7FC),
+    onSurface = Color(0xFFF4F7FC),
+    outline = Color(0xFF1F2B47),
+    error = Color(0xFFFF8FA3)
 )
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF087DA5),
+    primary = Color(0xFF087EA4),
     onPrimary = Color.White,
-    secondary = Color(0xFF6259E8),
-    background = Color(0xFFF3F6FC),
+    secondary = Color(0xFF5E5CE6),
+    background = Color(0xFFF5F7FC),
     surface = Color.White,
-    onBackground = Color(0xFF17243B),
-    onSurface = Color(0xFF17243B),
-    outline = Color(0xFFD8E1EF),
-    error = Color(0xFFC9354B)
+    surfaceVariant = Color(0xFFEDF2FA),
+    onBackground = Color(0xFF101828),
+    onSurface = Color(0xFF101828),
+    outline = Color(0xFFE2E8F4),
+    error = Color(0xFFDC2626)
 )
 
 private val NexusTypography = Typography(
+    headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp, lineHeight = 33.sp),
     headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    bodyMedium = TextStyle(fontSize = 14.5.sp, lineHeight = 22.sp),
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
-    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
 )
 
 @Composable
