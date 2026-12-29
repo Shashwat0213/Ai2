@@ -1,14 +1,14 @@
 {
   "id": "./",
-  "name": "NEXUS AI \u2014 Personal AI Assistant",
+  "name": "NEXUS AI — Personal AI Assistant",
   "short_name": "NEXUS AI",
-  "description": "Your personal AI workspace for chat, voice and connected tools.",
+  "description": "Multi-model free Smart Auto AI assistant with Live Web, PDF/Excel export, Image Gen, Voice & Plugins.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#080d19",
-  "theme_color": "#080d19",
+  "background_color": "#060a15",
+  "theme_color": "#060a15",
   "icons": [
     {
       "src": "./icon-192.png",

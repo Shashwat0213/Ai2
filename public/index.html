@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070b18">
-<meta name="color-scheme" content="dark light"><meta name="description" content="NEXUS AI — your personal multi-model AI assistant">
+<meta name="theme-color" content="#060a15">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="NEXUS AI — Free multi-model Smart Auto AI workspace with Live Web, PDF & Excel export, Image Generation, Voice, and MCP Plugins.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NEXUS AI">
 <meta property="og:title" content="NEXUS AI — Personal AI Assistant">
-<meta property="og:description" content="Your personal multi-model AI assistant. One workspace for chat, voice and connected tools.">
+<meta property="og:description" content="Smart Auto across Groq, Gemini & OpenRouter (:free), Live Web, Image Gen, PDF/Excel export, Voice & Plugins.">
 <meta property="og:url" content="https://shashwat0213.github.io/Ai2/">
 <meta property="og:image" content="https://shashwat0213.github.io/Ai2/og-image-v2.png">
 <meta property="og:image:secure_url" content="https://shashwat0213.github.io/Ai2/og-image-v2.png">
@@ -17,135 +18,483 @@
 <meta property="og:image:alt" content="NEXUS AI — Personal AI Assistant">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="NEXUS AI — Personal AI Assistant">
-<meta name="twitter:description" content="Your personal multi-model AI assistant. One workspace for chat, voice and connected tools.">
+<meta name="twitter:description" content="Smart Auto across Groq, Gemini & OpenRouter (:free), Live Web, Image Gen, PDF/Excel export, Voice & Plugins.">
 <meta name="twitter:image" content="https://shashwat0213.github.io/Ai2/og-image-v2.png">
 <link rel="canonical" href="https://shashwat0213.github.io/Ai2/">
 <title>NEXUS AI — Personal AI Assistant</title>
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=9">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css?v=10">
 </head>
 <body>
-<section id="authScreen" class="auth-screen">
+<!-- Branded Splash Loading Screen -->
+<div id="splashScreen" class="splash-screen" aria-hidden="true">
+  <div class="splash-glow"></div>
+  <div class="splash-core">
+    <img src="./nexus-logo.png" alt="NEXUS AI" class="splash-logo">
+    <h2 class="splash-title">NEXUS <span>AI</span></h2>
+    <p class="splash-sub">SMART AUTO · LIVE WEB · STUDIO</p>
+    <div class="splash-bar"><i></i></div>
+  </div>
+</div>
+
+<!-- Auth Screen -->
+<section id="authScreen" class="auth-screen" hidden>
+  <div class="auth-ambient"></div>
   <div class="auth-card">
-    <div class="brand auth-brand"><b>N</b><span>NEXUS AI<small>YOUR PERSONAL AI ASSISTANT</small></span></div>
-    <div class="auth-heading"><h1 id="authTitle">Welcome back</h1><p id="authSubtitle">Sign in to continue to your AI workspace.</p></div>
+    <div class="auth-hero">
+      <img src="./nexus-logo.png" alt="NEXUS AI" class="auth-logo">
+      <div class="auth-brand-text"><b>NEXUS AI</b><small>OBSIDIAN STUDIO · v3.10.0</small></div>
+    </div>
+    <div class="auth-heading">
+      <h1 id="authTitle">Welcome back</h1>
+      <p id="authSubtitle">Sign in to sync chats across web &amp; Android.</p>
+    </div>
     <form id="authForm">
-      <label id="nameLabel" class="form-label" for="displayName" hidden>Full name</label><input id="displayName" autocomplete="name" placeholder="Your name" hidden>
-      <label class="form-label" for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-      <label class="form-label" for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password" minlength="6" required>
+      <label id="nameLabel" class="form-label" for="displayName" hidden>Full name</label>
+      <input id="displayName" autocomplete="name" placeholder="Your name" hidden>
+      <label class="form-label" for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <label class="form-label" for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Enter password" minlength="6" required>
       <button class="primary full" id="authSubmit" type="submit">Sign in</button>
     </form>
-    <button id="forgotPassword" class="text-button">Forgot password?</button>
+    <button id="forgotPassword" class="text-button" type="button">Forgot password?</button>
     <div class="auth-divider"><span>OR</span></div>
     <button id="googleSignIn" class="google-button" type="button"><span class="google-g">G</span> Continue with Google</button>
     <p class="auth-switch"><span id="switchText">New to NEXUS AI?</span> <button id="switchAuth" class="text-button inline" type="button">Create account</button></p>
-    <p id="authMessage" class="auth-message" role="status"></p><p class="privacy-note">Your account and cloud history are private to you.</p>
+    <p id="authMessage" class="auth-message" role="status"></p>
+    <p class="privacy-note">Your account and cloud history stay private &amp; synced with the Android app.</p>
   </div>
 </section>
+
+<!-- Main App Shell -->
 <div id="appScreen" class="app-shell" hidden>
   <header class="app-header">
-    <div class="brand"><b>N</b><span>NEXUS AI<small>PERSONAL AI ASSISTANT</small></span></div>
-    <div class="header-status"><i></i><span id="status">Connecting…</span></div>
-    <label class="header-workspace-access" title="Allow NEXUS to use approved connected tools for this reply"><input id="allowWorkspaceForReply" type="checkbox" disabled><span class="workspace-access-icon">⌁</span><span class="workspace-access-label">Tools</span><i></i></label><button id="newChat" class="header-new" type="button" aria-label="New chat">＋ <span>New chat</span></button><button id="clear" type="button" hidden>Clear chat</button>
+    <div class="brand">
+      <img src="./nexus-logo.png" alt="NEXUS" class="brand-logo">
+      <span>NEXUS <i id="statusDot" class="status-dot" title="Backend status"></i><small id="status">Connecting…</small></span>
+    </div>
+    <div class="header-actions">
+      <label class="header-workspace-access" title="Allow NEXUS to use approved connected tools for this reply">
+        <input id="allowWorkspaceForReply" type="checkbox" disabled>
+        <span class="workspace-access-icon">⌁</span>
+        <span class="workspace-access-label">Tools</span>
+        <i></i>
+      </label>
+      <button id="newChat" class="header-new" type="button" aria-label="New chat" title="New chat">＋</button>
+      <button id="clear" type="button" hidden>Clear</button>
+    </div>
   </header>
+
   <main class="app-main">
+    <!-- CHAT PAGE -->
     <section id="chatPage" class="page-view active" data-page-view="chat">
       <div class="chat-welcome" id="welcome">
-        <div class="welcome-art"><span>N</span><i></i></div>
-        <p class="eyebrow">YOUR AI WORKSPACE</p><h1>Hello, <span id="welcomeName">there</span> <span class="wave">👋</span></h1>
-        <p class="welcome-sub">What would you like to explore today?</p>
-        <div class="quick-actions">
-          <button data-prompt="Search the web and summarize the latest information about ">⌕ <span>Search web</span></button>
-          <button data-prompt="Help me draft an email about ">✉ <span>Write email</span></button>
-          <button data-prompt="Help me plan and organize this task: ">✓ <span>Plan a task</span></button>
-          <button data-prompt="Explain this topic in simple steps: ">✧ <span>Explain topic</span></button>
+        <div class="welcome-art">
+          <img src="./nexus-logo.png" alt="NEXUS AI">
+          <i></i>
         </div>
+        <h1 id="welcomeGreeting"><span id="greetingText">Hello</span>, <span id="welcomeName">there</span></h1>
+        <p class="welcome-sub" id="welcomeSub">Smart Auto picks the best free model across Groq, Gemini &amp; OpenRouter.</p>
+
+        <div class="cap-grid">
+          <button class="cap-tile" id="capVision" type="button">
+            <span class="cap-icon violet">◉</span>
+            <b>Vision</b>
+            <small>Scan &amp; analyze photos</small>
+          </button>
+          <button class="cap-tile" data-prompt="Help me write or debug this code: " type="button">
+            <span class="cap-icon green">&lt;/&gt;</span>
+            <b>Code</b>
+            <small>Write, fix &amp; explain</small>
+          </button>
+          <button class="cap-tile" id="capPlugins" type="button">
+            <span class="cap-icon cyan">⌁</span>
+            <b>Plugins</b>
+            <small id="capPluginsSub">Gmail, GitHub, Zapier</small>
+          </button>
+          <button class="cap-tile" data-prompt="Help me plan and organize my day: " type="button">
+            <span class="cap-icon amber">✓</span>
+            <b>Plan</b>
+            <small>Organize tasks &amp; day</small>
+          </button>
+        </div>
+
+        <div class="quick-pills">
+          <button data-prompt="Generate an image of " type="button">✦ Generate image</button>
+          <button data-prompt="Help me draft a clear, professional email about " type="button">✉ Draft email</button>
+          <button data-prompt="Summarize this clearly in simple bullet points: " type="button">▤ Summarize PDF</button>
+          <button data-prompt="Explain this topic in simple Hinglish steps: " type="button">? Explain simply</button>
+        </div>
+
         <button id="installAppButton" class="install-app-button" type="button" hidden>
           <span class="install-app-icon" aria-hidden="true">↓</span>
-          <span class="install-app-copy"><b>Install NEXUS AI</b><small>Add the app to your home screen</small></span>
+          <span class="install-app-copy"><b>Install NEXUS AI Web App</b><small>Add to your home screen or desktop</small></span>
           <span class="install-app-arrow" aria-hidden="true">›</span>
         </button>
       </div>
+
       <div id="chat" class="chat-thread" aria-live="polite"></div>
     </section>
 
+    <!-- PLUGINS & MCP MARKETPLACE PAGE -->
     <section id="connectionsPage" class="page-view" data-page-view="connections" hidden>
-      <div class="screen-heading"><p class="eyebrow">YOUR DIGITAL WORKSPACE</p><h1>Connections</h1><p>Connect your apps and choose what NEXUS can access.</p></div>
+      <div class="screen-heading">
+        <p class="eyebrow">PLUGINS &amp; MCP HUB</p>
+        <h1>Plugins</h1>
+        <p>1-tap Google Workspace, Quick Actions &amp; verified remote MCP servers.</p>
+      </div>
+
+      <!-- Search + Category Chips -->
+      <div class="plugin-search-wrap">
+        <input id="pluginSearch" type="search" placeholder="Search Gmail, YouTube, Instagram, GitHub, Zapier…">
+        <button id="refreshAllConnections" class="small-action" type="button" title="Refresh all connections">↻ Refresh</button>
+      </div>
+      <div id="pluginCategories" class="chip-scroll">
+        <button class="filter-chip active" data-pcat="all" type="button">All</button>
+        <button class="filter-chip" data-pcat="connected" type="button">Connected</button>
+        <button class="filter-chip" data-pcat="google" type="button">Google</button>
+        <button class="filter-chip" data-pcat="social" type="button">Social &amp; Media</button>
+        <button class="filter-chip" data-pcat="work" type="button">Productivity</button>
+        <button class="filter-chip" data-pcat="dev" type="button">Developer</button>
+      </div>
+
+      <!-- Google Account Hero Banner -->
       <section class="google-account-card">
-        <div class="google-account-top"><div class="google-mark">G</div><div class="google-account-copy"><b>Google account</b><small id="workspaceStatus">Your Google account is not connected.</small></div><span id="workspaceBadge" class="connection-badge">Not connected</span></div>
-        <div class="google-account-actions"><button id="googleConnect" class="primary" type="button">Connect Google account</button><button id="googleDisconnect" class="secondary" type="button" hidden>Disconnect</button></div>
+        <div class="google-account-top">
+          <div class="google-mark">G</div>
+          <div class="google-account-copy">
+            <b>Google Workspace</b>
+            <small id="workspaceStatus">Your Google account is not connected.</small>
+          </div>
+          <span id="workspaceBadge" class="connection-badge">Not connected</span>
+        </div>
+        <div class="google-account-actions">
+          <button id="googleConnect" class="primary" type="button">Connect Google</button>
+          <button id="googleDisconnect" class="secondary" type="button" hidden>Disconnect</button>
+        </div>
         <p class="security-note">Read-only access. NEXUS cannot send emails or modify your files and events.</p>
       </section>
-      <div class="section-heading"><div><h2>Google services</h2><p>Turn access on or off anytime.</p></div><span class="section-count">03 SERVICES</span></div>
+
+      <!-- Plugin Marketplace Grid -->
+      <div class="section-heading">
+        <div><h2>Marketplace</h2><p>Tap any plugin to connect or manage</p></div>
+        <span class="section-count" id="pluginCount">14 PLUGINS</span>
+      </div>
+      <div id="pluginGrid" class="plugin-grid"></div>
+
+      <!-- Google Service Toggles & Live Workspace Tools -->
+      <div class="section-heading tools-section-heading">
+        <div><h2>Google permissions &amp; tools</h2><p>Control Gmail, Calendar &amp; Drive access live.</p></div>
+        <button id="refreshWorkspaceTools" class="small-action" type="button">↻ Refresh</button>
+      </div>
       <section class="service-list">
         <label class="service-row"><span class="service-logo gmail-logo">M</span><span class="service-info"><b>Gmail</b><small>Search and read messages</small><small class="service-health" id="gmailStatus">Checking API…</small></span><span class="switch"><input id="permGmail" type="checkbox" checked><i></i></span></label>
         <label class="service-row"><span class="service-logo calendar-logo">31</span><span class="service-info"><b>Google Calendar</b><small>View upcoming events</small><small class="service-health" id="calendarStatus">Checking API…</small></span><span class="switch"><input id="permCalendar" type="checkbox" checked><i></i></span></label>
         <label class="service-row"><span class="service-logo drive-logo">▲</span><span class="service-info"><b>Google Drive</b><small>Search and preview files</small><small class="service-health" id="driveStatus">Checking API…</small></span><span class="switch"><input id="permDrive" type="checkbox" checked><i></i></span></label>
       </section>
-      <div class="section-heading tools-section-heading"><div><h2>Workspace tools</h2><p>Use connected services inside NEXUS.</p></div><button id="refreshWorkspaceTools" class="small-action" type="button">↻ Refresh</button></div>
-      <section class="workspace-tools">
+      <section class="workspace-tools" style="margin-top:10px">
         <button id="saveWorkspacePermissions" type="button" hidden>Save permissions</button>
-        <div class="tool-tabs"><button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button><button class="tool-tab" data-tool-tab="calendar" type="button">Calendar</button><button class="tool-tab" data-tool-tab="drive" type="button">Drive</button></div>
-        <div class="tool-pane" data-tool-pane="gmail"><form id="gmailSearchForm" class="tool-form"><input id="gmailQuery" placeholder="Search Gmail" maxlength="200" required><button type="submit">Search</button></form><div id="gmailResults" class="tool-results" aria-live="polite">Connect Google to search Gmail.</div></div>
-        <div class="tool-pane" data-tool-pane="calendar" hidden><div class="tool-form"><label for="calendarDays">Upcoming</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div><div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div></div>
-        <div class="tool-pane" data-tool-pane="drive" hidden><form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive files" maxlength="200" required><button type="submit">Search</button></form><div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div></div>
-        <p class="tool-safety">Your service permissions are private to your account. Write actions are not enabled.</p>
+        <div class="tool-tabs">
+          <button class="tool-tab active" data-tool-tab="gmail" type="button">Gmail</button>
+          <button class="tool-tab" data-tool-tab="calendar" type="button">Calendar</button>
+          <button class="tool-tab" data-tool-tab="drive" type="button">Drive</button>
+        </div>
+        <div class="tool-pane" data-tool-pane="gmail">
+          <form id="gmailSearchForm" class="tool-form"><input id="gmailQuery" placeholder="Search Gmail" maxlength="200" required><button type="submit">Search</button></form>
+          <div id="gmailResults" class="tool-results" aria-live="polite">Connect Google to search Gmail.</div>
+        </div>
+        <div class="tool-pane" data-tool-pane="calendar" hidden>
+          <div class="tool-form"><label for="calendarDays">Upcoming</label><select id="calendarDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><button id="loadCalendar" type="button">Load events</button></div>
+          <div id="calendarResults" class="tool-results" aria-live="polite">Connect Google to view upcoming events.</div>
+        </div>
+        <div class="tool-pane" data-tool-pane="drive" hidden>
+          <form id="driveSearchForm" class="tool-form"><input id="driveQuery" placeholder="Search Drive files" maxlength="200" required><button type="submit">Search</button></form>
+          <div id="driveResults" class="tool-results" aria-live="polite">Connect Google to search Drive.</div>
+        </div>
       </section>
-      <div class="section-heading"><div><h2>External MCP servers</h2><p>Connect compatible Streamable HTTP MCP servers and discover their tools.</p></div><button id="refreshMcpServers" class="small-action" type="button">↻ Refresh</button></div>
+
+      <!-- Connected MCP Servers Manager -->
+      <div class="section-heading">
+        <div><h2>Connected MCP servers</h2><p>Manage discovered tools, AI approval &amp; manual calls.</p></div>
+        <button id="refreshMcpServers" class="small-action" type="button">↻ Refresh</button>
+      </div>
       <section class="settings-card mcp-manager">
-        <form id="mcpConnectForm" class="mcp-connect-form">
-          <label>Connection name<input id="mcpName" maxlength="60" placeholder="My MCP server" required></label>
-          <label>Streamable HTTP endpoint<input id="mcpUrl" type="url" inputmode="url" placeholder="https://server.example.com/mcp" required></label>
-          <label>Bearer token (optional)<input id="mcpToken" type="password" autocomplete="off" maxlength="4000" placeholder="Stored encrypted on backend"></label>
-          <button class="primary" id="mcpConnectButton" type="submit">Connect & discover tools</button>
-        </form>
-        <p class="tool-safety">Security: HTTPS only; private/local network addresses are blocked. Tokens stay encrypted on the backend. New tools are disabled by default. Only tools you explicitly mark read-only and approve can be exposed to AI. Manual calls always require confirmation.</p>
+        <details class="mcp-details">
+          <summary>＋ Connect custom HTTPS MCP endpoint</summary>
+          <form id="mcpConnectForm" class="mcp-connect-form">
+            <label>Connection name<input id="mcpName" maxlength="60" placeholder="My MCP server" required></label>
+            <label>Streamable HTTP endpoint<input id="mcpUrl" type="url" inputmode="url" placeholder="https://server.example.com/mcp" required></label>
+            <label>Bearer token (optional)<input id="mcpToken" type="password" autocomplete="off" maxlength="4000" placeholder="Stored encrypted on backend"></label>
+            <button class="primary" id="mcpConnectButton" type="submit">Connect &amp; discover tools</button>
+          </form>
+        </details>
+        <p class="tool-safety">Security: HTTPS only; private/local network addresses blocked. Tokens stay encrypted on the backend. Only tools explicitly marked read-only &amp; approved are exposed to AI.</p>
         <div id="mcpServerList" class="mcp-server-list" aria-live="polite">Sign in to manage MCP connections.</div>
       </section>
     </section>
 
+    <!-- VOICE PAGE -->
     <section id="voicePage" class="page-view" data-page-view="voice" hidden>
-      <div class="screen-heading"><p class="eyebrow">HANDS-FREE ASSISTANT</p><h1>Voice Assistant</h1><p>Talk naturally with NEXUS AI.</p></div>
+      <div class="screen-heading">
+        <p class="eyebrow">HANDS-FREE ASSISTANT</p>
+        <h1>Voice</h1>
+        <p>Talk naturally in Hindi, Hinglish, or Indian English.</p>
+      </div>
+
+      <!-- Opt-in In-App Hey Nexus Wake Word Card -->
+      <div class="wake-card" id="wakeCard">
+        <div class="wake-row">
+          <div class="wake-icon">🎙</div>
+          <div class="wake-copy">
+            <b>"Hey Nexus" Wake Word</b>
+            <small id="wakeCardSub">OFF by default · opt-in hands-free while tab is open</small>
+          </div>
+          <label class="switch"><input id="wakeWordVoice" type="checkbox"><i></i></label>
+        </div>
+        <p class="wake-note">Say <b>"Hey Nexus"</b> or <b>"Hey Nexus play song on YouTube"</b> while this page stays visible. Microphone auto-pauses when you switch tabs or minimize.</p>
+      </div>
+
+      <!-- Hero Voice Orb Stage -->
       <div class="voice-card">
-        <div class="voice-orb-wrap"><div class="voice-orb"><span>🎙</span></div></div>
-        <p class="voice-prompt">Tap to speak</p><p class="voice-subtitle">Say “Hey NEXUS” or start a voice message.</p>
-        <button id="voiceListen" class="voice-main-button" type="button" aria-pressed="false">🎙 Start listening</button>
+        <div class="voice-orb-wrap" id="voiceOrbWrap">
+          <button id="voiceListen" class="voice-orb" type="button" aria-pressed="false" aria-label="Start or stop voice listening">
+            <span id="voiceOrbIcon">🎙</span>
+          </button>
+        </div>
+        <p class="voice-prompt" id="voicePromptLabel">Tap the orb to speak</p>
         <span id="voiceStatus" class="voice-status" role="status" aria-live="polite">Voice is off until you start it.</span>
-        <div class="voice-settings"><label for="voiceLanguage">Voice language</label><select id="voiceLanguage" aria-label="Voice language"><option value="hi-IN">हिन्दी</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option></select></div>
-        <button id="voiceOutput" class="voice-output-button" type="button" aria-pressed="false">🔇 Voice replies off</button>
+
+        <div class="voice-lang-pills" id="voiceLangPills">
+          <button data-vlang="en-IN" class="pill-btn active" type="button">English (IN)</button>
+          <button data-vlang="hi-IN" class="pill-btn" type="button">हिन्दी</button>
+          <button data-vlang="en-US" class="pill-btn" type="button">English (US)</button>
+        </div>
+        <select id="voiceLanguage" aria-label="Voice language" hidden>
+          <option value="en-IN" selected>English (India)</option>
+          <option value="hi-IN">हिन्दी</option>
+          <option value="en-US">English (US)</option>
+        </select>
+
+        <div class="voice-actions-row">
+          <button id="voiceOutput" class="voice-pill-action" type="button" aria-pressed="false">🔇 Voice replies off</button>
+          <button id="readLastReply" class="voice-pill-action" type="button">▸ Read last reply</button>
+          <button id="stopSpeaking" class="voice-pill-action" type="button">■ Stop</button>
+        </div>
+      </div>
+
+      <!-- Quick Web Actions -->
+      <div class="section-heading"><div><h2>Quick web actions</h2><p>Run instant browser actions with 1 tap or voice</p></div></div>
+      <div class="quick-cmd-grid">
+        <button data-qcmd="open YouTube" type="button">▶ Open YouTube</button>
+        <button data-qcmd="play trending music on YouTube" type="button">♪ Play Music</button>
+        <button data-qcmd="what is the current time and date" type="button">◷ Date &amp; Time</button>
+        <button data-qcmd="latest top news in India today" type="button">◉ Live News</button>
       </div>
     </section>
 
+    <!-- MORE / SETTINGS PAGE -->
     <section id="morePage" class="page-view" data-page-view="more" hidden>
-      <div class="screen-heading"><p class="eyebrow">PERSONALIZE YOUR SPACE</p><h1>More</h1><p>Account, preferences and AI configuration.</p></div>
-      <section class="account-card"><img id="profilePhoto" class="profile-photo" alt="Profile picture" hidden><div id="profileFallback" class="profile-fallback">N</div><div class="account-info"><b id="profileName">NEXUS User</b><small id="profileEmail"></small><span class="online-state"><i></i> Online</span></div><button id="signOut" class="signout" type="button">Sign out</button></section>
-      <section class="settings-card"><div class="settings-title"><span>⚙</span><div><b>AI configuration</b><small>Choose your default AI model</small></div></div><label class="setting-field">AI provider<select id="provider" aria-label="AI provider"><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="setting-field">Default model<select id="model" aria-label="AI model"><option value="">Loading models…</option></select></label>
-        <label class="setting-field">Model behaviour<select id="modelMode"><option value="manual">Manual · keep my selection</option><option value="auto">Auto switch for the task</option></select></label>
-        <label class="setting-field">Model group<select id="modelGroup"><option value="all">All available models</option><option value="featured">Useful / featured models</option><option value="free">Free-labelled models</option><option value="vision">Vision-capable (provider model IDs)</option></select></label>
+      <div class="screen-heading">
+        <p class="eyebrow">PERSONALIZE YOUR SPACE</p>
+        <h1>More</h1>
+        <p>Account, Smart AI engine, preferences &amp; cloud history.</p>
+      </div>
+
+      <section class="account-card">
+        <img id="profilePhoto" class="profile-photo" alt="Profile picture" hidden>
+        <div id="profileFallback" class="profile-fallback">N</div>
+        <div class="account-info">
+          <b id="profileName">NEXUS User</b>
+          <small id="profileEmail"></small>
+          <span class="online-state"><i></i> Synced · Cloud active</span>
+        </div>
+        <button id="signOut" class="signout" type="button">Sign out</button>
       </section>
-      <section class="settings-card"><div class="settings-title"><span>☼</span><div><b>App preferences</b><small>Personalize your NEXUS experience</small></div></div>
-        <label class="setting-field"><span>Theme</span><select id="themeMode"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label>
-        <label class="setting-field"><span>Auto-detect Hindi / Indian English / Hinglish</span><input id="autoLanguage" type="checkbox" checked></label>
+
+      <!-- Smart AI Engine -->
+      <section class="settings-card">
+        <div class="settings-title"><span>✦</span><div><b>Smart AI engine</b><small>Best free model across Groq, Gemini &amp; OpenRouter</small></div></div>
+        <div class="chip-field">
+          <span>Mode</span>
+          <div class="seg-chips" id="moreModeChips">
+            <button data-mode="auto" class="seg-btn active" type="button">⚡ Auto (Smart)</button>
+            <button data-mode="manual" class="seg-btn" type="button">Manual</button>
+          </div>
+        </div>
+        <div id="moreAutoBanner" class="auto-info-box">
+          <b>Auto-routing active (Free &amp; Best only)</b>
+          <small>NEXUS automatically picks the best free model across Groq, Gemini &amp; OpenRouter (<code>:free</code>) for every photo, code, search, or chat — with an 8-model automatic fallback queue. Switch to <b>Manual</b> to pick a specific model yourself.</small>
+          <small id="morePoolCounts" class="pool-counts">Loading free model pools…</small>
+        </div>
+        <div id="moreManualBox" hidden>
+          <label class="setting-field">AI provider
+            <select id="provider" aria-label="AI provider">
+              <option value="groq">Groq</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </label>
+          <label class="setting-field">Selected model
+            <select id="model" aria-label="AI model"><option value="">Loading models…</option></select>
+          </label>
+          <label class="setting-field">Model group
+            <select id="modelGroup">
+              <option value="all">All available models</option>
+              <option value="featured">Useful / featured models</option>
+              <option value="free">Free-labelled models</option>
+              <option value="vision">Vision-capable</option>
+            </select>
+          </label>
+        </div>
+        <select id="modelMode" hidden>
+          <option value="auto" selected>Auto</option>
+          <option value="manual">Manual</option>
+        </select>
+      </section>
+
+      <!-- Appearance & Behavior -->
+      <section class="settings-card">
+        <div class="settings-title"><span>⚙</span><div><b>Appearance &amp; behavior</b><small>Customize your NEXUS experience</small></div></div>
+        <label class="setting-field"><span>Theme</span><select id="themeMode"><option value="dark">Dark (Obsidian)</option><option value="light">Light (Porcelain)</option><option value="system">System</option></select></label>
+        <label class="setting-field"><span>Auto Hindi / Hinglish / Indian English</span><input id="autoLanguage" type="checkbox" checked></label>
+        <label class="setting-field"><span>Live Web real-time updates</span><input id="liveWebPref" type="checkbox" checked></label>
         <label class="setting-field"><span>Completion notifications</span><input id="notifyDone" type="checkbox"></label>
-        <label class="setting-field"><span>Hey NEXUS (while app is open)</span><input id="wakeWord" type="checkbox"></label>
-        <p class="setting-help">Background wake-word listening while the PWA is closed or the phone is locked is not supported reliably by mobile browsers. Keep NEXUS open for wake-word mode.</p>
+        <label class="setting-field"><span>"Hey Nexus" wake word (in-app only)</span><input id="wakeWord" type="checkbox"></label>
+        <p class="setting-help">Wake-word listening works only while this tab is visible (browsers block hidden/screen-off mic access for privacy).</p>
       </section>
-      <section class="settings-card history-card"><div class="settings-title"><span>◷</span><div><b>Chat history</b><small>Your recent conversations</small></div></div><div id="historyList" class="history-list"><p class="empty-history">Your conversations will appear here.</p></div></section>
-      <p class="about-line">NEXUS AI <span>•</span> Personal AI Assistant</p>
+
+      <!-- Capabilities & Android App Card -->
+      <section class="settings-card">
+        <div class="settings-title"><span>↓</span><div><b>Android app &amp; version</b><small>Web v3.10.0 · Synced with Android APK</small></div></div>
+        <p class="setting-help" style="margin-top:0">Get native Android features like Camera scan, Torch/Battery control, Quick Settings voice tile, background-safe PDF saving &amp; Gallery saves.</p>
+        <a class="primary apk-download-link" href="https://github.com/Shashwat0213/Ai2/releases/latest" target="_blank" rel="noopener">↓ Download Latest Android APK (v3.10.0)</a>
+      </section>
+
+      <!-- Cloud Chat History -->
+      <section class="settings-card history-card">
+        <div class="settings-title">
+          <span>◷</span>
+          <div style="flex:1"><b>Cloud chat history</b><small>Synced across Web &amp; Android</small></div>
+          <button id="refreshHistory" class="small-action" type="button">↻</button>
+        </div>
+        <input id="historySearch" class="history-search" type="search" placeholder="Search conversations…">
+        <div id="historyList" class="history-list"><p class="empty-history">Your conversations will appear here.</p></div>
+      </section>
+
+      <p class="about-line">NEXUS AI <span>•</span> Obsidian / Porcelain Studio v3.10.0</p>
     </section>
   </main>
 
-  <div id="composerWrap" class="composer-wrap" hidden><form id="composer" class="composer">
-    <div id="attachmentPreview" class="attachment-preview" aria-live="polite"></div>
-    <div class="composer-input-row"><button id="attachFile" class="composer-tool" type="button" aria-label="Attach image or document">＋</button><input id="fileInput" type="file" accept="image/*,.pdf,.txt,.md,.csv" multiple hidden><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><button id="cameraButton" class="composer-tool" type="button" aria-label="Take a photo"><svg class="camera-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask NEXUS anything…"></textarea><button id="chatMic" class="composer-tool" type="button" aria-label="Speak message">🎙</button><button id="send" type="submit" aria-label="Send message">➤</button></div>
-    <div class="composer-foot"><small>AI can make mistakes. Check important information.</small><span>Shift + Enter for new line</span></div>
-  </form></div>
+  <!-- Floating Composer Capsule + Status Strip -->
+  <div id="composerWrap" class="composer-wrap" hidden>
+    <div id="listeningBanner" class="listening-banner" hidden>
+      <i class="pulse-dot"></i>
+      <span id="listeningBannerText">Listening… speak your message</span>
+      <button id="stopDictationBtn" type="button">Stop</button>
+    </div>
+
+    <div class="composer-status-strip">
+      <button id="modelPill" class="status-pill active" type="button" title="Smart Model Switcher">⚡ <span id="modelPillText">Auto · Smart</span> ▾</button>
+      <button id="liveWebPill" class="status-pill on" type="button" title="Toggle real-time Live Web grounding"><i></i> Live Web</button>
+      <button id="pluginsPill" class="status-pill" type="button" title="Open Plugins & MCP Hub"><i></i> <span id="pluginsPillText">Plugins</span></button>
+    </div>
+
+    <form id="composer" class="composer">
+      <div id="attachmentPreview" class="attachment-preview" aria-live="polite"></div>
+      <div class="composer-input-row">
+        <button id="attachFile" class="composer-tool" type="button" aria-label="Attach image or PDF" title="Attach image, PDF, CSV or text">＋</button>
+        <input id="fileInput" type="file" accept="image/*,.pdf,.txt,.md,.csv" multiple hidden>
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <button id="cameraButton" class="composer-tool" type="button" aria-label="Take a photo" title="Take a photo">
+          <svg class="camera-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        </button>
+        <textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask anything, or say 'generate image' / 'make PDF'…"></textarea>
+        <button id="chatMic" class="composer-tool" type="button" aria-label="Dictate message" title="Dictate message">🎙</button>
+        <button id="stopGenBtn" class="composer-stop" type="button" aria-label="Stop generating" title="Stop generating" hidden>■</button>
+        <button id="send" type="submit" aria-label="Send message" title="Send message">➤</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Floating Pill Bottom Navigation -->
   <nav class="bottom-nav" aria-label="Main navigation">
     <button class="nav-item active" data-page="chat" type="button"><span>⌂</span><small>Chat</small></button>
-    <button class="nav-item" data-page="connections" type="button"><span>⌁</span><small>Connections</small><i id="navConnectionDot" hidden></i></button>
-    <button class="nav-item" data-page="voice" type="button"><span>♬</span><small>Voice</small></button>
-    <button class="nav-item" data-page="more" type="button"><span>▦</span><small>More</small></button>
+    <button class="nav-item" data-page="connections" type="button"><span>⌁</span><small>Plugins</small><i id="navConnectionDot" hidden></i></button>
+    <button class="nav-item" data-page="voice" type="button"><span>🎙</span><small>Voice</small></button>
+    <button class="nav-item" data-page="more" type="button"><span>⊞</span><small>More</small></button>
   </nav>
 </div>
+
+<!-- Smart Model Switcher Modal Sheet -->
+<div id="modelSheetBackdrop" class="sheet-backdrop" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Smart Model Switcher">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <h2>Smart Model Switcher</h2>
+        <small id="sheetSubtitle">Auto picks the best free model across Groq, Gemini &amp; OpenRouter (:free).</small>
+      </div>
+      <button id="closeModelSheet" class="sheet-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="seg-chips" id="sheetModeChips">
+      <button data-mode="auto" class="seg-btn active" type="button">⚡ Auto (Smart)</button>
+      <button data-mode="manual" class="seg-btn" type="button">Manual</button>
+    </div>
+
+    <div id="sheetAutoPanel" class="auto-info-box">
+      <b>Active Smart Routing (Free &amp; Best)</b>
+      <ul>
+        <li>Photos / Vision → Gemini → OpenRouter :free → Groq</li>
+        <li>PDFs / Docs → Gemini → Groq → OpenRouter :free</li>
+        <li>Live Web / Fast → Groq → Gemini → OpenRouter :free</li>
+        <li>Code → Groq → OpenRouter :free → Gemini</li>
+        <li>Reasoning → OpenRouter :free → Gemini → Groq</li>
+      </ul>
+      <small id="sheetPoolCounts" class="pool-counts">Loading free model pools…</small>
+      <button id="switchToManualBtn" class="primary full" type="button" style="margin-top:8px">Switch to Manual to pick a model</button>
+    </div>
+
+    <div id="sheetManualPanel" hidden>
+      <div class="seg-chips" id="sheetProviderChips" style="margin-bottom:10px">
+        <button data-prov="groq" class="seg-btn" type="button">Groq</button>
+        <button data-prov="openrouter" class="seg-btn" type="button">OpenRouter</button>
+        <button data-prov="gemini" class="seg-btn" type="button">Gemini</button>
+      </div>
+      <input id="sheetModelSearch" class="history-search" type="search" placeholder="Filter models…">
+      <div id="sheetModelList" class="sheet-model-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Plugin Connect Modal Sheet -->
+<div id="pluginSheetBackdrop" class="sheet-backdrop" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Connect Plugin">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="plugin-modal-head">
+        <span id="pModalBadge" class="plugin-avatar">Z</span>
+        <div>
+          <h2 id="pModalTitle">Plugin</h2>
+          <small id="pModalTag">MCP</small>
+        </div>
+      </div>
+      <button id="closePluginSheet" class="sheet-close" type="button" aria-label="Close">×</button>
+    </div>
+    <p id="pModalSteps" class="sheet-desc"></p>
+    <a id="pModalDocs" class="text-button" href="#" target="_blank" rel="noopener">Open setup guide ↗</a>
+    <form id="pModalForm" class="mcp-connect-form" style="margin-top:8px">
+      <label>Connection name<input id="pModalName" maxlength="60" required></label>
+      <label>HTTPS MCP endpoint<input id="pModalUrl" type="url" inputmode="url" placeholder="https://server.example.com/mcp" required></label>
+      <label><span id="pModalTokenLabel">Bearer token</span><input id="pModalToken" type="password" autocomplete="off" maxlength="4000"></label>
+      <button class="primary" id="pModalSubmit" type="submit">Connect &amp; discover tools</button>
+    </form>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.js?v=9"></script>
-</body></html> 
+<script type="module" src="./app.js?v=10"></script>
+</body>
+</html>

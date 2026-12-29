@@ -1,10 +1,11 @@
-const CACHE = "nexus-shell-v11";
+const CACHE = "nexus-shell-v12";
 const SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=9",
-  "./app.js?v=9",
+  "./style.css?v=10",
+  "./app.js?v=10",
   "./manifest.webmanifest",
+  "./nexus-logo.png",
   "./icon-192.png",
   "./icon-512.png"
 ];
