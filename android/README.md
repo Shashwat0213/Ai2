@@ -2,7 +2,8 @@
 
 Native Android conversion of the NEXUS AI workspace, sharing the exact same Firebase project (`workflow-709b0`), Firestore chat schema (`users/{uid}/chats`), and Render backend (`https://nexus-ai-c4e2.onrender.com`).
 
-## Features Included (v3.8.0)
+## Features Included (v3.8.1)
+- **Zero-Duplicate Dictation & Hindi/Devanagari Phone Actions**: Fixed doubled partial+final speech text in Chat dictation, added Devanagari live web cues (`LiveWebHelper` + `server.js`), and added **Play X on YouTube** + Devanagari command support (`PhoneActionHelper`) opening directly in the YouTube app!
 - **Fast/Free Auto-Fallback Smart Routing (`LanguageHelper`)**: Blocks deprecated models (`gemini-2.5-flash-lite`, `1.5`), prioritizes fast/free search-capable models (`Groq → Gemini 3.5 → OpenRouter :free`), and automatically retries backup models if a provider returns 404/429/rate-limit/unavailable errors.
 - **Bulletproof Voice & Mic (`VoiceAssistant`)**: Chat mic dictates directly into the message box with a live listening banner, Voice tab auto-sends, and all mic buttons automatically fall back to Android's native `RecognizerIntent` dialog when inline `SpeechRecognizer` fails.
 - **Live Web Real-Time Updates (`LiveWebHelper`)**: Toggleable **Live Web** pill in chat (ON by default) automatically fetches current date/time, **Google News RSS (`en-IN`)**, **DuckDuckGo Instant Answer**, **Wikipedia**, and **CoinGecko** live crypto prices for latest news, trending topics, YouTube/video queries, prices, matches, and 2025/2026+ facts — zero extra API key needed! Backend (`server.js`) also adds native Gemini `google_search` grounding and server-side live web search for the web app.

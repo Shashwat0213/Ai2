@@ -271,6 +271,13 @@ fun VoiceScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Tip: Use English (IN) for mixed Hinglish commands like \"Play MrBeast latest video on YouTube\".",
+                color = colors.muted,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center
+            )
 
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

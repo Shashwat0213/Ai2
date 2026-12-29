@@ -199,6 +199,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     private val sessionMutex = Mutex()
     private var activeChatJob: Job? = null
     private var activeChatCall: Call? = null
+    private var draftBeforeDictation: String = ""
 
     init {
         NotificationHelper.ensureChannel(app)
@@ -206,10 +207,14 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             context = app,
             onListeningChanged = { listening -> _state.update { it.copy(isListening = listening) } },
             onStatus = { status -> _state.update { it.copy(voiceStatus = status) } },
-            onErrorToast = { msg -> _state.update { it.copy(toastMessage = msg) } },
+            onErrorToast = { msg ->
+                draftBeforeDictation = ""
+                _state.update { it.copy(toastMessage = msg) }
+            },
             onPartialTranscript = { partial ->
                 if (_state.value.currentPage == AppPage.CHAT) {
-                    _state.update { it.copy(promptDraft = partial) }
+                    val merged = if (draftBeforeDictation.isBlank()) partial else "$draftBeforeDictation $partial"
+                    _state.update { it.copy(promptDraft = merged) }
                 }
             },
             onFinalTranscript = { text, autoSend -> onVoiceResult(text, autoSend) },
@@ -687,13 +692,14 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onVoiceResult(text: String, autoSend: Boolean) {
         val clean = text.trim()
+        val base = draftBeforeDictation
+        draftBeforeDictation = ""
         if (clean.isEmpty()) return
         if (autoSend) {
             _state.update { it.copy(promptDraft = clean, currentPage = AppPage.CHAT) }
             sendMessage()
         } else {
-            val existing = _state.value.promptDraft.trim()
-            val merged = if (existing.isEmpty()) clean else "$existing $clean"
+            val merged = if (base.isBlank()) clean else "$base $clean"
             _state.update { it.copy(promptDraft = merged) }
         }
     }
@@ -706,6 +712,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 showToast("Wait for the current AI reply to finish.")
                 return
             }
+            draftBeforeDictation = if (autoSend) "" else _state.value.promptDraft.trim()
             voiceAssistant?.startListening(_state.value.prefs.voiceLanguage, autoSend = autoSend)
         }
     }

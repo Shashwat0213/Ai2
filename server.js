@@ -596,7 +596,7 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   }
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
-const LIVE_WEB_CUE_RE = /\b(latest|recent|newest|today|yesterday|tonight|tomorrow|currently|current|now|breaking|live|update|updates|news|trending|viral|aaj|kal|abhi|naya|nayi|naye|taza|taaza|score|match|ipl|cricket|football|price|rate|stock|bitcoin|btc|eth|ethereum|solana|crypto|weather|mausam|youtube|video|channel|release|released|launch|launched|trailer|episode|season|winner|result|election|ceo|president|prime\s+minister|2025|2026|2027|who\s+is|who\s+won|what\s+happened)\b/i;
+const LIVE_WEB_CUE_RE = /(\b(latest|recent|newest|today|yesterday|tonight|tomorrow|currently|current|now|breaking|live|update|updates|news|trending|viral|aaj|kal|abhi|naya|nayi|naye|taza|taaza|score|match|ipl|cricket|football|price|rate|stock|bitcoin|btc|eth|ethereum|solana|crypto|weather|mausam|youtube|video|channel|release|released|launch|launched|trailer|episode|season|winner|result|election|ceo|president|prime\s+minister|2025|2026|2027|who\s+is|who\s+won|what\s+happened)\b|(लेटेस्ट|ताजा|ताज़ा|नया|नई|नए|आज|अभी|वीडियो|यूट्यूब|युटुब|खबर|खबरें|न्यूज़|न्यूज|अपडेट|मौसम|प्राइस|भाव|कीमत|स्कोर|मैच|रिलीज़|रिलीज|लॉन्च|ट्रेंडिंग|वायरल))/i;
 
 function decodeXmlEntities(str = "") {
   return String(str)

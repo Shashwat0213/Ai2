@@ -46,7 +46,16 @@ object PhoneActionHelper {
         "paytm" to "net.one97.paytm",
         "phonepe" to "com.phonepe.app",
         "gpay" to "com.google.android.apps.nbu.paisa.user",
-        "google pay" to "com.google.android.apps.nbu.paisa.user"
+        "google pay" to "com.google.android.apps.nbu.paisa.user",
+        "यूट्यूब" to "com.google.android.youtube",
+        "युटुब" to "com.google.android.youtube",
+        "व्हाट्सएप" to "com.whatsapp",
+        "इंस्टाग्राम" to "com.instagram.android",
+        "क्रोम" to "com.android.chrome",
+        "स्पॉटिफाई" to "com.spotify.music",
+        "जीमेल" to "com.google.android.gm",
+        "मैप्स" to "com.google.android.apps.maps",
+        "टेलीग्राम" to "org.telegram.messenger"
     )
 
     fun tryExecute(context: Context, rawInput: String): PhoneActionResult? {
@@ -56,27 +65,27 @@ object PhoneActionHelper {
         if (text.isEmpty()) return null
         val lower = text.lowercase(Locale.US)
 
-        // 1. Flashlight / Torch
-        if (Regex("\\b(torch|flashlight|flash light|light)\\b").containsMatchIn(lower)) {
-            if (Regex("\\b(on|chalu|jalao|start|enable)\\b").containsMatchIn(lower)) {
+        // 1. Flashlight / Torch (English + Hinglish + Devanagari)
+        if (Regex("\\b(torch|flashlight|flash light|light)\\b|(टॉर्च|फ्लैशलाइट|लाइट)").containsMatchIn(lower)) {
+            if (Regex("\\b(on|chalu|jalao|start|enable)\\b|(ऑन|चालू|जलाओ)").containsMatchIn(lower)) {
                 return setTorch(context, true)
             }
-            if (Regex("\\b(off|band|bujhao|stop|disable)\\b").containsMatchIn(lower)) {
+            if (Regex("\\b(off|band|bujhao|stop|disable)\\b|(ऑफ|बंद|बुझाओ)").containsMatchIn(lower)) {
                 return setTorch(context, false)
             }
         }
 
         // 2. Volume controls
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        if (Regex("\\b(volume up|increase volume|awaaz badhao|awaz badhao|sound up|louder)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(volume up|increase volume|awaaz badhao|awaz badhao|sound up|louder)\\b|(आवाज़ बढ़ाओ|वॉल्यूम बढ़ाओ)").containsMatchIn(lower)) {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             return PhoneActionResult(true, "🔊 Volume increased.", "Volume increased.")
         }
-        if (Regex("\\b(volume down|decrease volume|awaaz kam|awaz kam|sound down|quieter)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(volume down|decrease volume|awaaz kam|awaz kam|sound down|quieter)\\b|(आवाज़ कम|वॉल्यूम कम)").containsMatchIn(lower)) {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             return PhoneActionResult(true, "🔉 Volume decreased.", "Volume decreased.")
         }
-        if (Regex("\\b(mute|silent|awaaz band|awaz band|unmute)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(mute|silent|awaaz band|awaz band|unmute)\\b|(म्यूट|साइलेंट)").containsMatchIn(lower)) {
             val isUnmute = lower.contains("unmute")
             val dir = if (isUnmute) AudioManager.ADJUST_UNMUTE else AudioManager.ADJUST_MUTE
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
@@ -84,9 +93,9 @@ object PhoneActionHelper {
             return PhoneActionResult(true, msg, msg)
         }
 
-        // 3. Battery & Time/Date
-        if (Regex("\\b(battery|charging|charge)\\b").containsMatchIn(lower) &&
-            Regex("\\b(level|percent|status|kitni|kitna|how much|check|batao)\\b").containsMatchIn(lower)
+        // 3. Battery & Time/Date (English + Hinglish + Devanagari)
+        if (Regex("\\b(battery|charging|charge)\\b|(बैटरी|चार्ज)").containsMatchIn(lower) &&
+            Regex("\\b(level|percent|percentage|status|kitni|kitna|how much|check|batao)\\b|(कितनी|कितना|बताओ|चेक|परसेंट)").containsMatchIn(lower)
         ) {
             val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -94,12 +103,12 @@ object PhoneActionHelper {
             val msg = "🔋 Battery is at $pct%$charging."
             return PhoneActionResult(true, msg, "Battery is at $pct percent$charging.")
         }
-        if (Regex("\\b(what time|time kya|current time|samay kya|kitne baje)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(what time|time kya|current time|samay kya|kitne baje)\\b|(समय क्या|टाइम क्या|कितने बजे)").containsMatchIn(lower)) {
             val now = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
             val msg = "🕒 Current time is $now."
             return PhoneActionResult(true, msg, "It is $now.")
         }
-        if (Regex("\\b(what date|today'?s date|aaj ki date|aaj kya tarikh|which day)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(what date|today'?s date|aaj ki date|aaj kya tarikh|which day)\\b|(आज की तारीख|आज क्या तारीख)").containsMatchIn(lower)) {
             val today = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
             val msg = "📅 Today is $today."
             return PhoneActionResult(true, msg, "Today is $today.")
@@ -112,7 +121,7 @@ object PhoneActionHelper {
         if (Regex("\\bbluetooth\\s*(settings?|on|off|kholo|open)\\b").containsMatchIn(lower)) {
             return launchIntent(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Opening Bluetooth settings.")
         }
-        if (Regex("\\b(open settings|settings kholo|settings open)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(open settings|settings kholo|settings open)\\b|(सेटिंग्स खोलो|सेटिंग खोलो)").containsMatchIn(lower)) {
             return launchIntent(context, Intent(Settings.ACTION_SETTINGS), "Opening Settings.")
         }
 
@@ -160,13 +169,17 @@ object PhoneActionHelper {
             return launchIntent(context, intent, "📞 Opening dialer for $num.")
         }
 
-        // 7. YouTube / Google / Maps Search
-        Regex("^(?:youtube\\s+(?:par|pe|on)\\s+search(?:\\s+karo)?|search\\s+youtube\\s+for|play\\s+on\\s+youtube|youtube\\s+play)\\s+(.+)$", RegexOption.IGNORE_CASE)
-            .find(text)?.let { m ->
-                val q = m.groupValues[1].trim()
-                val uri = Uri.parse("https://www.youtube.com/results?search_query=${URLEncoder.encode(q, "UTF-8")}")
-                return launchIntent(context, Intent(Intent.ACTION_VIEW, uri), "▶️ Searching YouTube for \"$q\".")
-            }
+        // 7. YouTube Play / Search (English + Hinglish + Devanagari Hindi)
+        val ytQuery = listOf(
+            Regex("^(?:play|watch)\\s+(.+?)\\s+(?:on\\s+)?(?:youtube|yt)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:youtube\\s+(?:par|pe|on)\\s+search(?:\\s+karo)?|search\\s+youtube\\s+for|play\\s+on\\s+youtube|youtube\\s+play)\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?)\\s+(?:youtube|yt)\\s+(?:par|pe)\\s+(?:play|chalao|dikhao|search)(?:\\s+karo)?$", RegexOption.IGNORE_CASE),
+            Regex("^(?:प्ले|चलाओ)\\s+(.+?)\\s+(?:ऑन\\s+)?(?:यूट्यूब|युटुब|youtube)(?:\\s+पर)?$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?)\\s+(?:यूट्यूब|युटुब)\\s+(?:पर\\s+)?(?:प्ले|चलाओ|दिखाओ|खोलो|सर्च)$", RegexOption.IGNORE_CASE)
+        ).firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.trim() }
+        if (!ytQuery.isNullOrBlank()) {
+            return openYouTubeSearch(context, ytQuery)
+        }
 
         Regex("^(?:navigate\\s+to|directions?\\s+to|rasta\\s+dikhao)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(text)?.let { m ->
@@ -187,18 +200,34 @@ object PhoneActionHelper {
             }
 
         // 8. Open camera
-        if (Regex("\\b(open camera|camera kholo|camera open)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(open camera|camera kholo|camera open)\\b|(कैमरा खोलो|कैमरा ओपन)").containsMatchIn(lower)) {
             return launchIntent(context, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "📷 Opening Camera.")
         }
 
-        // 9. Open installed app ("open WhatsApp", "YouTube kholo", "Instagram chalao")
+        // 9. Open installed app ("open WhatsApp", "YouTube kholo", "यूट्यूब खोलो")
         val openTarget = Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
-            ?: Regex("^(.+?)\\s+(?:kholo|open\\s+karo|chalao|launch\\s+karo)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
+            ?: Regex("^(.+?)\\s+(?:kholo|open\\s+karo|chalao|launch\\s+karo|खोलो|चलाओ)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
         if (!openTarget.isNullOrBlank() && openTarget.split(Regex("\\s+")).size <= 3) {
             return openApp(context, openTarget)
         }
 
         return null
+    }
+
+    private fun openYouTubeSearch(context: Context, query: String): PhoneActionResult {
+        val uri = Uri.parse("https://www.youtube.com/results?search_query=${URLEncoder.encode(query, "UTF-8")}")
+        val appIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.google.android.youtube")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launchedApp = runCatching {
+            context.startActivity(appIntent)
+            true
+        }.getOrDefault(false)
+        if (launchedApp) {
+            return PhoneActionResult(true, "▶️ Opening YouTube for \"$query\".", "Opening YouTube for $query.")
+        }
+        return launchIntent(context, Intent(Intent.ACTION_VIEW, uri), "▶️ Opening YouTube for \"$query\".")
     }
 
     private fun setTorch(context: Context, enabled: Boolean): PhoneActionResult {
