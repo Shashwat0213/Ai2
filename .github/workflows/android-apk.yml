@@ -43,16 +43,42 @@ jobs:
         with:
           gradle-version: "8.8"
 
-      - name: Build Debug APK
+      - name: Decode Permanent Signing Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nexus-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/nexus-release.jks" >> "$GITHUB_ENV"
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "Permanent signing keystore loaded."
+          else
+            echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "No ANDROID_KEYSTORE_BASE64 secret found; falling back to debug APK."
+          fi
+
+      - name: Build Android APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: gradle assembleDebug --no-daemon
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            gradle assembleRelease --no-daemon
+            echo "BUILT_APK=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+            echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+          else
+            gradle assembleDebug --no-daemon
+            echo "BUILT_APK=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+          fi
 
-      - name: Upload Debug APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-ai-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: nexus-ai-${{ env.BUILD_VARIANT }}-apk
+          path: ${{ env.BUILT_APK }}
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -62,7 +88,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           APK_NAME="nexus-ai-${TAG}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          cp "$BUILT_APK" "$APK_NAME"
 
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           CERTS=$("$SDK_DIR/build-tools/35.0.0/apksigner" verify --print-certs "$APK_NAME")
@@ -71,24 +97,33 @@ jobs:
           FMT_SHA1=$(echo "$RAW_SHA1" | sed 's/\(..\)/\1:/g; s/:$//')
           FMT_SHA256=$(echo "$RAW_SHA256" | sed 's/\(..\)/\1:/g; s/:$//')
 
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            SIGN_NOTE="Signed with the **permanent release keystore** — SHA-1 & SHA-256 stay identical across all future releases, and in-app updates install directly without uninstalling."
+          else
+            SIGN_NOTE="Signed with a temporary debug keystore (set GitHub Actions signing secrets for permanent SHA-1/SHA-256)."
+          fi
+
           cat > release-notes.md <<EOF
           Native Android release of **NEXUS AI** (\`${TAG}\`, Kotlin + Jetpack Compose), sharing the same Firebase project, Firestore chat history, and backend API as the web app.
 
+          ${SIGN_NOTE}
+
           ### Features
           - **Authentication**: Email/Password sign in, sign up (with display name), password reset, persistent session with thread-safe token refresh, and native Google Sign-In (Android Credential Manager)
-          - **Multi-Provider AI Chat**: Groq, OpenRouter, and Gemini with model group filters (\`All\`, \`Featured\`, \`Free\`, \`Vision\`), Manual / Auto task model switching, Hindi / Hinglish / Indian English auto-detection, formatted code blocks with copy buttons, and reply copying
-          - **Cloud Chat History**: Synced live with Firestore (\`users/{uid}/chats\`)
-          - **Camera, Files & PDF**: Camera capture with automatic image compression, multi-file picker (PNG/JPEG/WebP/GIF, PDF, TXT, MD, CSV), and on-device PDF text extraction
-          - **Google Workspace & External MCP**: Read-only Gmail search/read, Calendar events (7/14/30 days), Drive search/preview, per-service permission toggles, and HTTPS Streamable HTTP MCP manager with read-only approval & manual confirmation
-          - **Voice Assistant**: Native \`SpeechRecognizer\` (\`hi-IN\`, \`en-IN\`, \`en-US\`), \`TextToSpeech\` spoken replies, and in-app "Hey NEXUS" wake-word mode
-          - **Personalization**: Dark / Light / System themes with matching system bar icons and Android 13+ completion notifications
+          - **Smart Auto AI Routing**: Automatically chooses Vision, Document, Coding, Reasoning, Writing, or Fast models across Gemini, OpenRouter, and Groq, with live pill and manual override sheet
+          - **Chat UX**: Live Stop button, Edit & Resend, Read Aloud / Copy / Share / Regenerate, image thumbnails, code blocks with copy buttons, and quick-action cards
+          - **Background "Hey NEXUS" & Phone Control**: Foreground microphone service with persistent notification & Stop button, plus direct English/Hinglish commands (torch, volume, battery, time, alarms/timers, Wi-Fi/Bluetooth, dialer, YouTube/Google/Maps search, opening apps)
+          - **In-App Updates**: Automatically checks GitHub Releases and installs updates directly inside the app with live download progress
+          - **Cloud Chat History, Camera & PDF**: Firestore sync with search, auto-compressed camera capture, multi-file picker, and on-device PDF extraction
+          - **Google Workspace & Advanced MCP**: Gmail, Calendar, Drive read-only access + collapsible Advanced External MCP manager
+          - **Personalization**: Adaptive launcher icon, Dark / Light / System themes, and Android 13+ completion notifications
 
           ### Installation
           1. Download \`${APK_NAME}\` below.
           2. Open it on your Android device (Android 7.0+ / API 24+) and allow installing from unknown sources if prompted.
 
-          ### Signing Fingerprints (for Google Sign-In)
-          Email/Password login and all other features work immediately out of the box. To enable **Continue with Google** on this APK, add these fingerprints under **Firebase Console → Project settings → Your apps → \`com.nexusai.app\`**:
+          ### Permanent Signing Fingerprints (for Google Sign-In)
+          Add these once under **Firebase Console → Project settings → Your apps → \`com.nexusai.app\`**:
           - **SHA-1:** \`${FMT_SHA1}\`
           - **SHA-256:** \`${FMT_SHA256}\`
           EOF
@@ -102,3 +137,7 @@ jobs:
               --notes-file release-notes.md \
               --latest
           fi
+
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nexus-release.jks"

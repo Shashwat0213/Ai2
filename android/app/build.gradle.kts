@@ -17,6 +17,28 @@ val googleWebClientId = (
         ?: "95805617611-fl2f05jo53booki17tnma8v74hf09v22.apps.googleusercontent.com"
 ).replace("\"", "\\\"")
 
+val keystorePath = (
+    localProps.getProperty("ANDROID_KEYSTORE_PATH")
+        ?: System.getenv("ANDROID_KEYSTORE_PATH")
+)?.takeIf { it.isNotBlank() }
+val keystorePassword = (
+    localProps.getProperty("ANDROID_KEYSTORE_PASSWORD")
+        ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+)?.takeIf { it.isNotBlank() }
+val keyAliasValue = (
+    localProps.getProperty("ANDROID_KEY_ALIAS")
+        ?: System.getenv("ANDROID_KEY_ALIAS")
+)?.takeIf { it.isNotBlank() }
+val keyPasswordValue = (
+    localProps.getProperty("ANDROID_KEY_PASSWORD")
+        ?: System.getenv("ANDROID_KEY_PASSWORD")
+)?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = keystorePath != null &&
+    file(keystorePath).exists() &&
+    keystorePassword != null &&
+    keyAliasValue != null &&
+    keyPasswordValue != null
+
 android {
     namespace = "com.nexusai.app"
     compileSdk = 35
@@ -25,8 +47,8 @@ android {
         applicationId = "com.nexusai.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "3.4.0"
+        versionCode = 5
+        versionName = "3.4.1"
 
         buildConfigField("String", "API_BASE_URL", "\"https://nexus-ai-c4e2.onrender.com\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyC9L-G7qBfr6IXsfdT5L8IVCOvZMIA4x4w\"")
@@ -38,9 +60,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

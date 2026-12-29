@@ -2,7 +2,8 @@
 
 Native Android conversion of the NEXUS AI workspace, sharing the exact same Firebase project (`workflow-709b0`), Firestore chat schema (`users/{uid}/chats`), and Render backend (`https://nexus-ai-c4e2.onrender.com`).
 
-## Features Included (v3.4.0)
+## Features Included (v3.4.1)
+- **Permanent Release Signing**: GitHub Actions signs releases using a fixed keystore stored in repository Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) so SHA-1/SHA-256 stay constant across releases and in-app updates install directly without uninstalling.
 - **Auth**: Firebase Email/Password sign-in, account creation with display name, password reset, persistent session with automatic ID token refresh, and native Google Sign-In via Android Credential Manager (when `GOOGLE_WEB_CLIENT_ID` is configured).
 - **Smart Auto AI Routing**: Automatically chooses the best model and provider (Gemini / OpenRouter / Groq) for each task — Vision for photos, Document for PDFs/files, Coding for code/debugging, Reasoning for math/logic, Writing for emails/essays, and Fast for quick replies — with a live color-coded Smart Model pill and manual override bottom sheet.
 - **Chat UX**: Live Stop (`■`) cancellation, Edit & Resend on user messages, Read Aloud / Copy / Share / Regenerate on AI messages, image thumbnail attachment chips, code-block cards with copy button, and practical quick-action cards.
