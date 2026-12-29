@@ -23,20 +23,30 @@ import com.nexusai.app.data.PreferencesStore
 import com.nexusai.app.data.ToolPreview
 import com.nexusai.app.data.UserSession
 import com.nexusai.app.data.WorkspacePermissions
+import com.nexusai.app.native.AppUpdateHelper
+import com.nexusai.app.native.AppUpdateInfo
 import com.nexusai.app.native.FileHelper
 import com.nexusai.app.native.GoogleSignInHelper
 import com.nexusai.app.native.LanguageHelper
+import com.nexusai.app.native.ModelRoute
+import com.nexusai.app.native.NexusVoiceService
 import com.nexusai.app.native.NotificationHelper
+import com.nexusai.app.native.PhoneActionHelper
+import com.nexusai.app.native.TaskCategory
 import com.nexusai.app.native.VoiceAssistant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
 import org.json.JSONObject
+import java.io.IOException
 import java.util.UUID
 
 data class NexusUiState(
@@ -52,7 +62,9 @@ data class NexusUiState(
     val prefs: AppPreferences = AppPreferences(),
 
     val allModels: List<ModelInfo> = emptyList(),
+    val providerModels: Map<String, List<ModelInfo>> = emptyMap(),
     val loadingModels: Boolean = false,
+    val showModelSheet: Boolean = false,
 
     val currentChatId: String = UUID.randomUUID().toString(),
     val currentChatCreatedAt: String? = null,
@@ -62,6 +74,7 @@ data class NexusUiState(
     val sending: Boolean = false,
     val allowToolsForReply: Boolean = false,
     val history: List<ChatSummary> = emptyList(),
+    val historySearch: String = "",
     val loadingHistory: Boolean = false,
 
     val workspaceStatus: GoogleWorkspaceStatus? = null,
@@ -80,10 +93,16 @@ data class NexusUiState(
     val loadingMcp: Boolean = false,
     val mcpConnecting: Boolean = false,
     val mcpCallOutputs: Map<String, String> = emptyMap(),
+    val showAdvancedMcp: Boolean = false,
 
     val isListening: Boolean = false,
     val voiceStatus: String = "Voice is off until you start it.",
     val wakeWordEnabled: Boolean = false,
+
+    val availableUpdate: AppUpdateInfo? = null,
+    val checkingUpdate: Boolean = false,
+    val downloadingUpdate: Boolean = false,
+    val updateProgress: Float = 0f,
 
     val toastMessage: String? = null
 ) {
@@ -103,6 +122,47 @@ data class NexusUiState(
             val saved = prefs.selectedModels[prefs.provider].orEmpty()
             val list = filteredModels
             return if (list.any { it.id == saved }) saved else list.firstOrNull()?.id.orEmpty()
+        }
+
+    val filteredHistory: List<ChatSummary>
+        get() {
+            val q = historySearch.trim()
+            if (q.isEmpty()) return history
+            return history.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.provider.contains(q, ignoreCase = true) ||
+                    it.model.contains(q, ignoreCase = true)
+            }
+        }
+
+    val liveRoute: ModelRoute?
+        get() {
+            if (prefs.modelMode != "auto") return null
+            val hasImg = pendingAttachments.any { it.isImage }
+            val hasDoc = pendingAttachments.any { !it.isImage }
+            if (promptDraft.isBlank() && !hasImg && !hasDoc) return null
+            return LanguageHelper.chooseBestRoute(
+                currentProvider = prefs.provider,
+                currentModelId = selectedModelId,
+                providerModels = providerModels.ifEmpty { mapOf(prefs.provider to allModels) },
+                text = promptDraft,
+                hasImage = hasImg,
+                hasDocument = hasDoc
+            )
+        }
+
+    val activeModelBadge: String
+        get() {
+            val route = liveRoute
+            if (prefs.modelMode == "auto") {
+                if (route != null) {
+                    val shortModel = route.modelId.substringAfterLast("/").take(18)
+                    return "Auto · ${route.category.badge} · $shortModel"
+                }
+                return "Auto · Smart"
+            }
+            val short = selectedModelId.substringAfterLast("/").take(18).ifBlank { "Select model" }
+            return "${prefs.provider.replaceFirstChar { it.uppercase() }} · $short"
         }
 
     val anyGoogleServiceReady: Boolean
@@ -132,6 +192,8 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     private var appVisible = true
     private var voiceAssistant: VoiceAssistant? = null
     private val sessionMutex = Mutex()
+    private var activeChatJob: Job? = null
+    private var activeChatCall: Call? = null
 
     init {
         NotificationHelper.ensureChannel(app)
@@ -157,17 +219,96 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
 
         val saved = store.loadSession()
         if (saved != null) {
-            _state.update { it.copy(session = saved) }
+            _state.update { it.copy(session = saved, wakeWordEnabled = NexusVoiceService.isRunning) }
             viewModelScope.launch { bootstrapAuthenticated() }
         }
+        checkForUpdates(manual = false)
     }
 
     fun onAppVisibilityChanged(visible: Boolean) {
         val returning = !appVisible && visible
         appVisible = visible
-        voiceAssistant?.setAppVisible(visible, _state.value.wakeWordEnabled)
+        // Only run in-app wake recognizer if background foreground service is not active
+        val bgRunning = NexusVoiceService.isRunning
+        voiceAssistant?.setAppVisible(visible, false)
+        _state.update { it.copy(wakeWordEnabled = bgRunning) }
         if (returning && _state.value.session != null) {
             refreshWorkspaceAndMcp()
+        }
+    }
+
+    fun handleVoiceCommandFromService(command: String) {
+        if (command.isBlank()) return
+        if (_state.value.session == null) {
+            showToast("Sign in first to ask NEXUS: \"$command\"")
+            return
+        }
+        _state.update { it.copy(currentPage = AppPage.CHAT, promptDraft = command) }
+        sendMessage()
+    }
+
+    fun runQuickPhoneCommand(command: String) {
+        val res = PhoneActionHelper.tryExecute(getApplication(), command)
+        if (res != null) {
+            _state.update {
+                it.copy(
+                    voiceStatus = res.message,
+                    toastMessage = res.message
+                )
+            }
+            if (_state.value.prefs.voiceOutput) {
+                voiceAssistant?.speak(res.speakText, _state.value.prefs.voiceLanguage)
+            }
+        } else {
+            _state.update { it.copy(promptDraft = command, currentPage = AppPage.CHAT) }
+            sendMessage()
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        if (_state.value.checkingUpdate) return
+        viewModelScope.launch {
+            _state.update { it.copy(checkingUpdate = true) }
+            runCatching { AppUpdateHelper.checkForUpdate() }
+                .onSuccess { info ->
+                    _state.update { it.copy(checkingUpdate = false, availableUpdate = info) }
+                    if (manual && info == null) {
+                        showToast("You're on the latest version (v${BuildConfig.VERSION_NAME}) ✓")
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(checkingUpdate = false) }
+                    if (manual) showToast("Could not check for updates right now.")
+                }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_state.value.downloadingUpdate) return
+        _state.update { it.copy(availableUpdate = null, updateProgress = 0f) }
+    }
+
+    fun downloadAndInstallUpdate(context: Context) {
+        val info = _state.value.availableUpdate ?: return
+        if (_state.value.downloadingUpdate) return
+        viewModelScope.launch {
+            _state.update { it.copy(downloadingUpdate = true, updateProgress = 0f) }
+            runCatching {
+                AppUpdateHelper.downloadApk(context.applicationContext, info) { p ->
+                    _state.update { it.copy(updateProgress = p) }
+                }
+            }.onSuccess { apkFile ->
+                _state.update { it.copy(downloadingUpdate = false, updateProgress = 1f) }
+                val started = AppUpdateHelper.installApk(context, apkFile)
+                if (!started) {
+                    showToast("Allow 'Install unknown apps' for NEXUS AI, then tap Update again.")
+                } else {
+                    _state.update { it.copy(availableUpdate = null, updateProgress = 0f) }
+                }
+            }.onFailure { err ->
+                _state.update { it.copy(downloadingUpdate = false, updateProgress = 0f) }
+                showToast("Update download failed: ${err.message}")
+            }
         }
     }
 
@@ -195,6 +336,18 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             voiceAssistant?.stopListening(showStatus = false)
         }
         _state.update { it.copy(currentPage = page) }
+    }
+
+    fun setShowModelSheet(show: Boolean) {
+        _state.update { it.copy(showModelSheet = show) }
+    }
+
+    fun toggleAdvancedMcp() {
+        _state.update { it.copy(showAdvancedMcp = !it.showAdvancedMcp) }
+    }
+
+    fun setHistorySearch(query: String) {
+        _state.update { it.copy(historySearch = query) }
     }
 
     fun toggleAuthMode() {
@@ -257,7 +410,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(
                         authBusy = false,
-                        authMessage = err.message ?: "Google sign-in cancelled.",
+                        authMessage = err.message ?: "Google sign-in failed.",
                         authIsError = true
                     )
                 }
@@ -283,6 +436,8 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        stopGenerating()
+        NexusVoiceService.stop(getApplication())
         voiceAssistant?.stopWakeWord()
         voiceAssistant?.stopListening(showStatus = false)
         voiceAssistant?.stopSpeaking()
@@ -305,6 +460,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         newChat()
         launchSafe { checkBackend() }
         launchSafe { loadModels() }
+        launchSafe { preloadAllProviderModels() }
         launchSafe { loadHistory() }
         refreshWorkspaceAndMcp()
     }
@@ -312,8 +468,20 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     private fun launchSafe(block: suspend () -> Unit) {
         viewModelScope.launch {
             runCatching { block() }.onFailure { err ->
-                val msg = err.message.orEmpty()
-                if (msg.contains("Session expired", true)) signOut()
+                if (err.message.orEmpty().contains("Session expired", true)) signOut()
+            }
+        }
+    }
+
+    private suspend fun preloadAllProviderModels() {
+        val s = validSession()
+        val others = listOf("groq", "openrouter", "gemini").filter { it != _state.value.prefs.provider }
+        others.forEach { prov ->
+            launchSafe {
+                val models = runCatching { api.fetchModels(s.idToken, prov) }.getOrDefault(emptyList())
+                if (models.isNotEmpty()) {
+                    _state.update { it.copy(providerModels = it.providerModels + (prov to models)) }
+                }
             }
         }
     }
@@ -327,7 +495,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                             backendOnline = ok,
                             backendStatus = if (ok) {
                                 val count = it.allModels.size
-                                if (count > 0) "Connected · $count models" else "Backend online"
+                                if (count > 0) "Online · $count models" else "Backend online"
                             } else "Backend unavailable"
                         )
                     }
@@ -354,10 +522,11 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(
                         allModels = models,
+                        providerModels = it.providerModels + (provider to models),
                         loadingModels = false,
                         prefs = newPrefs,
                         backendOnline = true,
-                        backendStatus = "Connected · ${models.size} models"
+                        backendStatus = "Online · ${models.size} models"
                     )
                 }
             }.onFailure { err ->
@@ -373,9 +542,15 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateProvider(provider: String) {
+        val cached = _state.value.providerModels[provider]
         val next = _state.value.prefs.copy(provider = provider)
         store.savePreferences(next)
-        _state.update { it.copy(prefs = next) }
+        _state.update {
+            it.copy(
+                prefs = next,
+                allModels = cached ?: it.allModels
+            )
+        }
         loadModels()
     }
 
@@ -390,6 +565,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         val next = _state.value.prefs.copy(modelMode = mode)
         store.savePreferences(next)
         _state.update { it.copy(prefs = next) }
+        showToast(if (mode == "auto") "Smart Auto enabled — model switches per task & photo." else "Manual mode — using your selected model.")
     }
 
     fun updateModelGroup(group: String) {
@@ -437,13 +613,40 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun speakText(text: String) {
+        voiceAssistant?.speak(text, _state.value.prefs.voiceLanguage)
+        showToast("Reading reply aloud…")
+    }
+
+    fun stopSpeaking() {
+        voiceAssistant?.stopSpeaking()
+    }
+
+    fun readLastReply() {
+        val last = _state.value.messages.lastOrNull { it.role == "assistant" && it.content != "Thinking…" }?.content
+        if (last.isNullOrBlank()) {
+            showToast("No AI reply to read yet.")
+            return
+        }
+        speakText(last)
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
+        val ctx = getApplication<Application>()
         _state.update { it.copy(wakeWordEnabled = enabled) }
         if (enabled) {
-            voiceAssistant?.startWakeWord()
-            showToast("Hey NEXUS listening while this app stays open.")
-        } else {
             voiceAssistant?.stopWakeWord()
+            runCatching {
+                NexusVoiceService.start(ctx, _state.value.prefs.voiceLanguage)
+                showToast("Background \"Hey NEXUS\" listening is ON.")
+            }.onFailure { err ->
+                _state.update { it.copy(wakeWordEnabled = false) }
+                showToast("Could not start background voice: ${err.message}")
+            }
+        } else {
+            NexusVoiceService.stop(ctx)
+            voiceAssistant?.stopWakeWord()
+            showToast("Background voice stopped.")
         }
     }
 
@@ -454,6 +657,10 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.sending) {
                 showToast("Wait for the current AI reply to finish.")
                 return
+            }
+            if (NexusVoiceService.isRunning) {
+                NexusVoiceService.stop(getApplication())
+                _state.update { it.copy(wakeWordEnabled = false) }
             }
             voiceAssistant?.startListening(_state.value.prefs.voiceLanguage)
         }
@@ -472,7 +679,8 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty()) return
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            var currentList = _state.value.pendingAttachments.toMutableList()
+            val currentList = _state.value.pendingAttachments.toMutableList()
+            var addedImage = false
             for (uri in uris) {
                 if (currentList.size >= 5) {
                     showToast("Attach up to five files per message.")
@@ -480,10 +688,20 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val total = currentList.sumOf { it.sizeBytes }
                 FileHelper.readAttachment(ctx, uri, total)
-                    .onSuccess { currentList.add(it) }
+                    .onSuccess {
+                        currentList.add(it)
+                        if (it.isImage) addedImage = true
+                    }
                     .onFailure { showToast(it.message ?: "Could not read attachment.") }
             }
             _state.update { it.copy(pendingAttachments = currentList) }
+            if (addedImage && _state.value.prefs.modelMode == "auto") {
+                val route = _state.value.liveRoute
+                if (route != null && route.category == TaskCategory.VISION) {
+                    val shortModel = route.modelId.substringAfterLast("/")
+                    showToast("Auto-switched to Vision: ${route.provider} · $shortModel")
+                }
+            }
         }
     }
 
@@ -491,8 +709,44 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(pendingAttachments = it.pendingAttachments.filterNot { a -> a.id == id }) }
     }
 
-    fun newChat() {
+    fun editUserMessage(message: ChatMessage) {
         if (_state.value.sending) return
+        _state.update { it.copy(promptDraft = message.content) }
+        showToast("Loaded message into composer.")
+    }
+
+    fun stopGenerating() {
+        activeChatCall?.cancel()
+        activeChatCall = null
+        activeChatJob?.cancel()
+        activeChatJob = null
+        if (_state.value.sending) {
+            _state.update { st ->
+                val cleaned = st.messages.dropLastWhile { it.role == "assistant" && it.content == "Thinking…" }
+                st.copy(messages = cleaned, sending = false, toastMessage = "Stopped generating.")
+            }
+        }
+    }
+
+    fun regenerateLastReply() {
+        val st = _state.value
+        if (st.sending || st.messages.isEmpty()) return
+        val lastUserIdx = st.messages.indexOfLast { it.role == "user" }
+        if (lastUserIdx < 0) return
+        val lastUser = st.messages[lastUserIdx]
+        val prior = st.messages.subList(0, lastUserIdx)
+        _state.update {
+            it.copy(
+                messages = prior,
+                promptDraft = lastUser.content,
+                pendingAttachments = lastUser.attachments
+            )
+        }
+        sendMessage()
+    }
+
+    fun newChat() {
+        if (_state.value.sending) stopGenerating()
         _state.update {
             it.copy(
                 currentChatId = UUID.randomUUID().toString(),
@@ -572,29 +826,56 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (displayText.isEmpty()) return
 
-        val provider = st.prefs.provider
+        var provider = st.prefs.provider
         var model = st.selectedModelId
+        var routeBadge = ""
+        val attachments = st.pendingAttachments
+        val hasImage = attachments.any { it.isImage }
+        val hasDoc = attachments.any { !it.isImage }
+
+        // Execute direct on-device phone commands immediately when no attachments are included
+        if (attachments.isEmpty()) {
+            val action = PhoneActionHelper.tryExecute(getApplication(), displayText)
+            if (action != null) {
+                val userMsg = ChatMessage(role = "user", content = displayText)
+                val replyMsg = ChatMessage(role = "assistant", content = action.message, meta = "Phone Action · Instant")
+                _state.update {
+                    it.copy(
+                        promptDraft = "",
+                        messages = it.messages + userMsg + replyMsg,
+                        allowToolsForReply = false
+                    )
+                }
+                if (_state.value.prefs.voiceOutput) {
+                    voiceAssistant?.speak(action.speakText, _state.value.prefs.voiceLanguage)
+                }
+                return
+            }
+        }
+
+        if (st.prefs.modelMode == "auto") {
+            val mapWithCurrent = st.providerModels + (provider to st.allModels)
+            val route = LanguageHelper.chooseBestRoute(
+                currentProvider = provider,
+                currentModelId = model,
+                providerModels = mapWithCurrent,
+                text = displayText,
+                hasImage = hasImage,
+                hasDocument = hasDoc
+            )
+            if (route != null) {
+                provider = route.provider
+                model = route.modelId
+                routeBadge = " · Auto: ${route.category.badge}"
+            } else if (hasImage && !ModelInfo(model, model).isVision) {
+                showToast("No vision model available yet. Try switching provider to Gemini.")
+                return
+            }
+        }
+
         if (model.isBlank()) {
             showToast("Select an available model first.")
             return
-        }
-
-        val attachments = st.pendingAttachments
-        val hasImage = attachments.any { it.isImage }
-        if (st.prefs.modelMode == "auto") {
-            val suggested = LanguageHelper.chooseTaskModel(st.allModels, displayText, hasImage)
-            if (suggested != null) {
-                model = suggested
-                val nextPrefs = st.prefs.copy(
-                    modelGroup = if (st.filteredModels.any { it.id == model }) st.prefs.modelGroup else "all",
-                    selectedModels = st.prefs.selectedModels + (provider to model)
-                )
-                store.savePreferences(nextPrefs)
-                _state.update { it.copy(prefs = nextPrefs) }
-            } else if (hasImage && !ModelInfo(model, model).isVision) {
-                showToast("No likely vision model found for $provider. Choose a vision model manually or switch provider.")
-                return
-            }
         }
 
         val langRule = LanguageHelper.detectReplyLanguage(displayText, st.prefs.autoLanguage)
@@ -603,7 +884,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
 
         val userMsg = ChatMessage(role = "user", content = displayText, attachments = attachments)
         val updatedMessages = st.messages + userMsg
-        val pendingMsg = ChatMessage(role = "assistant", content = "Thinking…")
+        val pendingMsg = ChatMessage(role = "assistant", content = "Thinking…", meta = "$provider · ${model.substringAfterLast("/")}$routeBadge")
 
         _state.update {
             it.copy(
@@ -615,7 +896,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-        viewModelScope.launch {
+        activeChatJob = viewModelScope.launch {
             var replyReceived = false
             try {
                 val s = validSession()
@@ -626,16 +907,18 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                     messages = updatedMessages,
                     lastMessageContent = apiText,
                     lastMessageAttachments = attachments,
-                    workspaceToolsEnabled = useTools
+                    workspaceToolsEnabled = useTools,
+                    onCallCreated = { call -> activeChatCall = call }
                 )
+                activeChatCall = null
                 replyReceived = true
                 val toolMeta = if (res.toolsUsed.isNotEmpty()) {
-                    " · Workspace: ${res.toolsUsed.distinct().joinToString(", ")}"
+                    " · Tools: ${res.toolsUsed.distinct().joinToString(", ")}"
                 } else ""
                 val assistantMsg = ChatMessage(
                     role = "assistant",
                     content = res.reply,
-                    meta = "$provider · $model$toolMeta"
+                    meta = "$provider · ${model.substringAfterLast("/")}$routeBadge$toolMeta"
                 )
                 val finalMessages = updatedMessages + assistantMsg
                 _state.update { it.copy(messages = finalMessages, sending = false) }
@@ -647,7 +930,6 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                     NotificationHelper.showTaskComplete(getApplication())
                 }
 
-                // Save to Firestore without rolling back a valid reply on save error
                 runCatching {
                     val createdAt = firebase.saveChat(
                         session = s,
@@ -663,7 +945,20 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 }.onFailure { saveErr ->
                     showToast("Cloud save failed: ${saveErr.message}")
                 }
+            } catch (_: CancellationException) {
+                activeChatCall = null
+                // Already handled by stopGenerating()
+            } catch (err: IOException) {
+                if (activeChatCall?.isCanceled() == true) {
+                    activeChatCall = null
+                    return@launch
+                }
+                activeChatCall = null
+                val errMsg = ChatMessage(role = "assistant", content = "Network error: ${err.message}")
+                _state.update { it.copy(messages = updatedMessages + errMsg, sending = false) }
+                showToast(err.message ?: "Network error.")
             } catch (err: Throwable) {
+                activeChatCall = null
                 if (!replyReceived) {
                     val errMsg = ChatMessage(role = "assistant", content = "Request failed: ${err.message}")
                     _state.update { it.copy(messages = updatedMessages + errMsg, sending = false) }
@@ -796,13 +1091,8 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearGmailPreview() {
-        _state.update { it.copy(gmailPreview = null) }
-    }
-
-    fun setCalendarDays(days: Int) {
-        _state.update { it.copy(calendarDays = days) }
-    }
+    fun clearGmailPreview() { _state.update { it.copy(gmailPreview = null) } }
+    fun setCalendarDays(days: Int) { _state.update { it.copy(calendarDays = days) } }
 
     fun loadCalendar() {
         viewModelScope.launch {
@@ -852,9 +1142,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearDrivePreview() {
-        _state.update { it.copy(drivePreview = null) }
-    }
+    fun clearDrivePreview() { _state.update { it.copy(drivePreview = null) } }
 
     fun connectMcpServer(name: String, url: String, token: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
@@ -924,6 +1212,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        activeChatCall?.cancel()
         voiceAssistant?.release()
         super.onCleared()
     }

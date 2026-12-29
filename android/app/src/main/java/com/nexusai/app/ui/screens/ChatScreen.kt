@@ -1,5 +1,6 @@
 package com.nexusai.app.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,23 +22,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,8 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +74,7 @@ import coil.compose.AsyncImage
 import com.nexusai.app.NexusUiState
 import com.nexusai.app.R
 import com.nexusai.app.data.ChatMessage
+import com.nexusai.app.native.TaskCategory
 import com.nexusai.app.ui.components.FormattedMessageText
 import com.nexusai.app.ui.components.copyToClipboard
 import com.nexusai.app.ui.theme.Nexus
@@ -72,14 +84,20 @@ fun ChatScreen(
     state: NexusUiState,
     onPromptChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
+    onRegenerate: () -> Unit,
+    onEditUserMessage: (ChatMessage) -> Unit,
+    onSpeakMessage: (String) -> Unit,
     onPickFiles: () -> Unit,
     onTakePhoto: () -> Unit,
     onToggleMic: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    onOpenModelSheet: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     onCopied: (String) -> Unit
 ) {
     val colors = Nexus.colors
+    val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
 
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
@@ -99,10 +117,13 @@ fun ChatScreen(
             ) {
                 WelcomePanel(
                     firstName = state.session?.firstName ?: "there",
-                    onQuickPrompt = onQuickPrompt
+                    isAuto = state.prefs.modelMode == "auto",
+                    onQuickPrompt = onQuickPrompt,
+                    onPickPhoto = onTakePhoto
                 )
             }
         } else {
+            val lastAssistantIdx = state.messages.indexOfLast { it.role == "assistant" && it.content != "Thinking…" }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -111,13 +132,75 @@ fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(state.messages) { msg ->
+                itemsIndexed(state.messages) { idx, msg ->
                     MessageRow(
                         msg = msg,
                         userInitial = state.session?.initial ?: "Y",
-                        onCopied = onCopied
+                        showRegenerate = idx == lastAssistantIdx && !state.sending,
+                        onRegenerate = onRegenerate,
+                        onEdit = { onEditUserMessage(msg) },
+                        onSpeak = { onSpeakMessage(msg.content) },
+                        onCopied = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCopied(it)
+                        }
                     )
                 }
+            }
+        }
+
+        // Live smart model pill right above composer
+        val route = state.liveRoute
+        val pillAccent = when (route?.category) {
+            TaskCategory.VISION -> Color(0xFF9E7BFF)
+            TaskCategory.CODING -> Color(0xFF36D69B)
+            TaskCategory.REASONING -> Color(0xFFFFB86C)
+            TaskCategory.DOCUMENT -> Color(0xFF60A5FA)
+            else -> colors.cyan
+        }
+        val pillIcon = when (route?.category) {
+            TaskCategory.VISION -> Icons.Rounded.Visibility
+            TaskCategory.CODING -> Icons.Rounded.Code
+            TaskCategory.DOCUMENT -> Icons.Rounded.Description
+            else -> Icons.Rounded.Bolt
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(pillAccent.copy(alpha = 0.13f))
+                    .border(1.dp, pillAccent.copy(alpha = 0.45f), RoundedCornerShape(99.dp))
+                    .clickable { onOpenModelSheet() }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(pillIcon, contentDescription = null, tint = pillAccent, modifier = Modifier.size(13.dp))
+                Text(
+                    text = state.activeModelBadge,
+                    color = pillAccent,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Choose model", tint = pillAccent, modifier = Modifier.size(14.dp))
+            }
+
+            if (route?.switchedProvider == true) {
+                Text(
+                    text = "→ ${route.provider.uppercase()}",
+                    color = pillAccent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
 
@@ -125,36 +208,52 @@ fun ChatScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .border(
+                    1.dp,
+                    if (state.pendingAttachments.any { it.isImage }) Color(0xFF9E7BFF).copy(alpha = 0.7f) else colors.border,
+                    RoundedCornerShape(22.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 7.dp)
         ) {
             if (state.pendingAttachments.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 6.dp, start = 4.dp, end = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.pendingAttachments.forEach { item ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(colors.surfaceAlt)
-                                .border(1.dp, colors.border, RoundedCornerShape(9.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .border(1.dp, colors.border, RoundedCornerShape(11.dp))
+                                .padding(horizontal = 6.dp, vertical = 5.dp)
                         ) {
+                            if (item.isImage && !item.previewUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = Uri.parse(item.previewUri),
+                                    contentDescription = item.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            } else {
+                                Icon(Icons.Rounded.Description, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                            }
                             Text(
                                 text = item.name,
                                 color = colors.text,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 150.dp)
+                                modifier = Modifier.widthIn(max = 120.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(
@@ -172,16 +271,16 @@ fun ChatScreen(
 
             Row(
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 IconButton(
                     onClick = onPickFiles,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CircleShape)
                         .background(colors.surfaceAlt)
-                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                        .border(1.dp, colors.border, CircleShape)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Attach file", tint = colors.cyan, modifier = Modifier.size(18.dp))
                 }
@@ -189,9 +288,9 @@ fun ChatScreen(
                     onClick = onTakePhoto,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CircleShape)
                         .background(colors.surfaceAlt)
-                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                        .border(1.dp, colors.border, CircleShape)
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = "Take photo", tint = colors.cyan, modifier = Modifier.size(17.dp))
                 }
@@ -199,7 +298,7 @@ fun ChatScreen(
                 OutlinedTextField(
                     value = state.promptDraft,
                     onValueChange = onPromptChange,
-                    placeholder = { Text("Ask NEXUS anything…", color = colors.muted, fontSize = 13.sp) },
+                    placeholder = { Text("Ask anything or attach a photo…", color = colors.muted, fontSize = 13.sp) },
                     maxLines = 4,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
@@ -216,12 +315,15 @@ fun ChatScreen(
                 )
 
                 IconButton(
-                    onClick = onToggleMic,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleMic()
+                    },
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CircleShape)
                         .background(if (state.isListening) Color(0xFFB0446B) else colors.surfaceAlt)
-                        .border(1.dp, if (state.isListening) Color(0xFFFF9AA8) else colors.border, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (state.isListening) Color(0xFFFF9AA8) else colors.border, CircleShape)
                 ) {
                     Icon(
                         imageVector = if (state.isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
@@ -231,26 +333,34 @@ fun ChatScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = onSend,
-                    enabled = !state.sending && (state.promptDraft.isNotBlank() || state.pendingAttachments.isNotEmpty()),
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(colors.blue, colors.cyan)))
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
+                if (state.sending) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onStop()
+                        },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFB0446B))
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = "Stop generating", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSend()
+                        },
+                        enabled = state.promptDraft.isNotBlank() || state.pendingAttachments.isNotEmpty(),
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(colors.blue, colors.cyan)))
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("AI can make mistakes. Check important info.", color = colors.muted, fontSize = 9.5.sp)
-                Text(state.prefs.provider.uppercase(), color = colors.cyan, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -259,7 +369,9 @@ fun ChatScreen(
 @Composable
 private fun WelcomePanel(
     firstName: String,
-    onQuickPrompt: (String) -> Unit
+    isAuto: Boolean,
+    onQuickPrompt: (String) -> Unit,
+    onPickPhoto: () -> Unit
 ) {
     val colors = Nexus.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -268,9 +380,9 @@ private fun WelcomePanel(
                 painter = painterResource(R.drawable.nexus_logo),
                 contentDescription = "NEXUS AI",
                 modifier = Modifier
-                    .size(78.dp)
+                    .size(82.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .border(1.dp, colors.cyan.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .border(1.dp, colors.cyan.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
             )
             Box(
                 modifier = Modifier
@@ -281,25 +393,43 @@ private fun WelcomePanel(
             )
         }
         Spacer(Modifier.height(14.dp))
-        Text("YOUR AI WORKSPACE", color = colors.cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+        Text(
+            text = if (isAuto) "SMART AUTO MODE ON" else "YOUR AI WORKSPACE",
+            color = colors.cyan,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp
+        )
         Spacer(Modifier.height(4.dp))
         Text("Hello, $firstName 👋", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(4.dp))
-        Text("What would you like to explore today?", color = colors.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
+        Text(
+            "Photo, code ya daily task — model khud choose hoga.",
+            color = colors.muted,
+            fontSize = 12.5.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickActionCard(Icons.Rounded.Search, "Search web", Modifier.weight(1f)) {
-                onQuickPrompt("Search the web and summarize the latest information about ")
-            }
-            QuickActionCard(Icons.Rounded.MailOutline, "Write email", Modifier.weight(1f)) {
-                onQuickPrompt("Help me draft an email about ")
+            QuickActionCard(Icons.Rounded.CameraAlt, "Scan / Vision", Modifier.weight(1f), onPickPhoto)
+            QuickActionCard(Icons.Rounded.Code, "Debug code", Modifier.weight(1f)) {
+                onQuickPrompt("Help me write or debug this code: ")
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickActionCard(Icons.Rounded.TaskAlt, "Plan a task", Modifier.weight(1f)) {
+            QuickActionCard(Icons.Rounded.MailOutline, "Write email", Modifier.weight(1f)) {
+                onQuickPrompt("Help me draft an email about ")
+            }
+            QuickActionCard(Icons.Rounded.TaskAlt, "Plan my day", Modifier.weight(1f)) {
                 onQuickPrompt("Help me plan and organize this task: ")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickActionCard(Icons.Rounded.Description, "Summarize", Modifier.weight(1f)) {
+                onQuickPrompt("Summarize this clearly in simple bullet points: ")
             }
             QuickActionCard(Icons.Rounded.AutoAwesome, "Explain topic", Modifier.weight(1f)) {
                 onQuickPrompt("Explain this topic in simple steps: ")
@@ -321,13 +451,13 @@ private fun QuickActionCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceAlt)
+            .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 13.dp)
     ) {
         Icon(icon, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
-        Text(label, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -335,6 +465,10 @@ private fun QuickActionCard(
 private fun MessageRow(
     msg: ChatMessage,
     userInitial: String,
+    showRegenerate: Boolean,
+    onRegenerate: () -> Unit,
+    onEdit: () -> Unit,
+    onSpeak: () -> Unit,
     onCopied: (String) -> Unit
 ) {
     val colors = Nexus.colors
@@ -347,28 +481,26 @@ private fun MessageRow(
         verticalAlignment = Alignment.Bottom
     ) {
         if (!isUser) {
-            Box(
-                contentAlignment = Alignment.Center,
+            Image(
+                painter = painterResource(R.drawable.nexus_logo),
+                contentDescription = "NEXUS",
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF0B4863), Color(0xFF18214A))))
-                    .border(1.dp, colors.cyan.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-            ) {
-                Text("✦", color = Color(0xFFAAF4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+                    .clip(RoundedCornerShape(9.dp))
+                    .border(1.dp, colors.cyan.copy(alpha = 0.4f), RoundedCornerShape(9.dp))
+            )
             Spacer(Modifier.width(8.dp))
         }
 
         Column(
             modifier = Modifier
-                .widthIn(max = 310.dp)
+                .widthIn(max = 315.dp)
                 .clip(
                     RoundedCornerShape(
-                        topStart = 16.dp,
-                        topEnd = 16.dp,
-                        bottomStart = if (isUser) 16.dp else 4.dp,
-                        bottomEnd = if (isUser) 4.dp else 16.dp
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isUser) 18.dp else 4.dp,
+                        bottomEnd = if (isUser) 4.dp else 18.dp
                     )
                 )
                 .background(
@@ -377,12 +509,12 @@ private fun MessageRow(
                 )
                 .border(
                     1.dp,
-                    if (isUser) colors.blue.copy(alpha = 0.6f) else colors.border,
+                    if (isUser) colors.blue.copy(alpha = 0.55f) else colors.border,
                     RoundedCornerShape(
-                        topStart = 16.dp,
-                        topEnd = 16.dp,
-                        bottomStart = if (isUser) 16.dp else 4.dp,
-                        bottomEnd = if (isUser) 4.dp else 16.dp
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isUser) 18.dp else 4.dp,
+                        bottomEnd = if (isUser) 4.dp else 18.dp
                     )
                 )
                 .padding(horizontal = 13.dp, vertical = 10.dp)
@@ -407,29 +539,65 @@ private fun MessageRow(
                             .clip(RoundedCornerShape(10.dp))
                     )
                 } else {
-                    Text("Attached: ${att.name}", color = colors.muted, fontSize = 10.sp)
+                    Text("Attached: ${att.name}", color = if (isUser) Color(0xFFD0E6FF) else colors.muted, fontSize = 10.sp)
                 }
             }
 
-            if (msg.meta.isNotBlank() || (!isUser && msg.content != "Thinking…")) {
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(msg.meta, color = if (isUser) Color(0xFFD0E6FF) else colors.muted, fontSize = 9.5.sp, modifier = Modifier.weight(1f))
-                    if (!isUser && msg.content != "Thinking…") {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    msg.meta,
+                    color = if (isUser) Color(0xFFD0E6FF) else colors.muted,
+                    fontSize = 9.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isUser) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Edit and resend",
+                        tint = Color(0xFFD0E6FF),
+                        modifier = Modifier.size(14.dp).clickable { onEdit() }
+                    )
+                } else if (msg.content != "Thinking…") {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Read aloud",
+                        tint = colors.muted,
+                        modifier = Modifier.size(15.dp).clickable { onSpeak() }
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy reply",
+                        tint = colors.muted,
+                        modifier = Modifier.size(14.dp).clickable {
+                            copyToClipboard(context, msg.content)
+                            onCopied("Reply copied")
+                        }
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share reply",
+                        tint = colors.muted,
+                        modifier = Modifier.size(14.dp).clickable {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, msg.content)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share NEXUS reply"))
+                        }
+                    )
+                    if (showRegenerate) {
                         Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy reply",
-                            tint = colors.muted,
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clickable {
-                                    copyToClipboard(context, msg.content)
-                                    onCopied("Reply copied")
-                                }
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Regenerate reply",
+                            tint = colors.cyan,
+                            modifier = Modifier.size(15.dp).clickable { onRegenerate() }
                         )
                     }
                 }
@@ -442,9 +610,9 @@ private fun MessageRow(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(Color(0xFF25234A))
-                    .border(1.dp, Color(0xFF5751A0), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF5751A0), RoundedCornerShape(9.dp))
             ) {
                 Text(userInitial, color = Color(0xFFDDD5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }

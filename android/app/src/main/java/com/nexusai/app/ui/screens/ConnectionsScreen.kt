@@ -71,7 +71,8 @@ fun ConnectionsScreen(
     onRefreshMcp: (String) -> Unit,
     onUpdateMcpTool: (String, String, Boolean, Boolean) -> Unit,
     onCallMcpTool: (String, String, String) -> Unit,
-    onDeleteMcp: (String) -> Unit
+    onDeleteMcp: (String) -> Unit,
+    onToggleAdvancedMcp: () -> Unit
 ) {
     val colors = Nexus.colors
     val context = LocalContext.current
@@ -317,74 +318,98 @@ fun ConnectionsScreen(
             }
         }
 
-        // External MCP Servers
+        // Developer / Advanced: External MCP Servers (collapsed by default to keep UI clean)
         item {
             CardBox {
-                Text("External MCP servers", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("Connect compatible HTTPS Streamable HTTP MCP servers.", color = colors.muted, fontSize = 11.sp)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = mcpName,
-                    onValueChange = { mcpName = it },
-                    label = { Text("Connection name") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = mcpUrl,
-                    onValueChange = { mcpUrl = it },
-                    label = { Text("HTTPS endpoint (https://…/mcp)") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = mcpToken,
-                    onValueChange = { mcpToken = it },
-                    label = { Text("Bearer token (optional)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        onConnectMcp(mcpName, mcpUrl, mcpToken) {
-                            mcpName = ""
-                            mcpUrl = ""
-                            mcpToken = ""
-                        }
-                    },
-                    enabled = !state.mcpConnecting && mcpName.isNotBlank() && mcpUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleAdvancedMcp() }
                 ) {
-                    Text(if (state.mcpConnecting) "Connecting…" else "Connect & discover tools")
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Security: HTTPS only; private IPs blocked. New tools are disabled by default. Only read-only approved tools can be used by AI.",
-                    color = colors.muted,
-                    fontSize = 10.sp
-                )
-
-                Spacer(Modifier.height(12.dp))
-                if (state.mcpServers.isEmpty()) {
-                    Text("No external MCP servers connected yet.", color = colors.muted, fontSize = 12.sp)
-                } else {
-                    state.mcpServers.forEach { server ->
-                        McpServerCard(
-                            server = server,
-                            outputs = state.mcpCallOutputs,
-                            onRefresh = { onRefreshMcp(server.id) },
-                            onDelete = { onDeleteMcp(server.id) },
-                            onSaveTool = { name, ro, ai -> onUpdateMcpTool(server.id, name, ro, ai) },
-                            onCallTool = { name, args -> onCallMcpTool(server.id, name, args) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Advanced · External MCP", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            if (state.mcpServers.isEmpty()) "Optional developer tool servers (tap to expand)"
+                            else "${state.mcpServers.size} server(s) connected",
+                            color = colors.muted,
+                            fontSize = 11.sp
                         )
-                        Spacer(Modifier.height(10.dp))
+                    }
+                    Text(
+                        if (state.showAdvancedMcp) "Hide" else "Open",
+                        color = colors.cyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (state.showAdvancedMcp) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = colors.border)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = mcpName,
+                        onValueChange = { mcpName = it },
+                        label = { Text("Connection name") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = mcpUrl,
+                        onValueChange = { mcpUrl = it },
+                        label = { Text("HTTPS endpoint (https://…/mcp)") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = mcpToken,
+                        onValueChange = { mcpToken = it },
+                        label = { Text("Bearer token (optional)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            onConnectMcp(mcpName, mcpUrl, mcpToken) {
+                                mcpName = ""
+                                mcpUrl = ""
+                                mcpToken = ""
+                            }
+                        },
+                        enabled = !state.mcpConnecting && mcpName.isNotBlank() && mcpUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (state.mcpConnecting) "Connecting…" else "Connect & discover tools")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Security: HTTPS only; private IPs blocked. New tools are disabled by default. Only read-only approved tools can be used by AI.",
+                        color = colors.muted,
+                        fontSize = 10.sp
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    if (state.mcpServers.isEmpty()) {
+                        Text("No external MCP servers connected yet.", color = colors.muted, fontSize = 12.sp)
+                    } else {
+                        state.mcpServers.forEach { server ->
+                            McpServerCard(
+                                server = server,
+                                outputs = state.mcpCallOutputs,
+                                onRefresh = { onRefreshMcp(server.id) },
+                                onDelete = { onDeleteMcp(server.id) },
+                                onSaveTool = { name, ro, ai -> onUpdateMcpTool(server.id, name, ro, ai) },
+                                onCallTool = { name, args -> onCallMcpTool(server.id, name, args) }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
                     }
                 }
             }

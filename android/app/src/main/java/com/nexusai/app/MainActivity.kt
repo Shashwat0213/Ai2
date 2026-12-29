@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,25 +25,39 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,8 +83,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexusai.app.data.AppPage
 import com.nexusai.app.native.FileHelper
+import com.nexusai.app.native.NexusVoiceService
 import com.nexusai.app.ui.screens.AuthScreen
 import com.nexusai.app.ui.screens.ChatScreen
+import com.nexusai.app.ui.screens.ChipRow
 import com.nexusai.app.ui.screens.ConnectionsScreen
 import com.nexusai.app.ui.screens.MoreScreen
 import com.nexusai.app.ui.screens.VoiceScreen
@@ -111,13 +129,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val data = intent?.data ?: return
+        if (intent == null) return
+        if (intent.getBooleanExtra(NexusVoiceService.EXTRA_FROM_WAKE_SERVICE, false)) {
+            val cmd = intent.getStringExtra(NexusVoiceService.EXTRA_VOICE_COMMAND)
+            intent.removeExtra(NexusVoiceService.EXTRA_FROM_WAKE_SERVICE)
+            intent.removeExtra(NexusVoiceService.EXTRA_VOICE_COMMAND)
+            if (!cmd.isNullOrBlank()) {
+                vm.handleVoiceCommandFromService(cmd)
+            }
+            return
+        }
+        val data = intent.data ?: return
         if (data.scheme == "nexusai" && data.host == "workspace") {
             vm.onDeepLinkWorkspace(data.getQueryParameter("workspace"))
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
     val colors = Nexus.colors
@@ -130,7 +159,6 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
         vm.clearToast()
     }
 
-    // Runtime permission & picker launchers
     var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -160,9 +188,17 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
         if (granted) action?.invoke() else vm.showToast("Microphone permission is required for voice input.")
     }
 
+    var pendingNotifyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        vm.updateNotifyDone(granted)
-        if (!granted) vm.showToast("Allow notifications in system settings for completion alerts.")
+        val action = pendingNotifyAction
+        pendingNotifyAction = null
+        if (action != null) {
+            action()
+            if (!granted) vm.showToast("Allow notifications so the background mic control stays visible.")
+        } else {
+            vm.updateNotifyDone(granted)
+            if (!granted) vm.showToast("Allow notifications in system settings for completion alerts.")
+        }
     }
 
     val requestMicThen = { action: () -> Unit ->
@@ -172,6 +208,96 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
             pendingVoiceAction = action
             audioPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    val requestBackgroundWakeStart = {
+        requestMicThen {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingNotifyAction = { vm.setWakeWordEnabled(true) }
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                vm.setWakeWordEnabled(true)
+            }
+        }
+    }
+
+    state.availableUpdate?.let { update ->
+        val sizeMb = if (update.sizeBytes > 0L) String.format(java.util.Locale.US, " (%.1f MB)", update.sizeBytes / (1024.0 * 1024.0)) else ""
+        AlertDialog(
+            onDismissRequest = { if (!state.downloadingUpdate) vm.dismissUpdateDialog() },
+            containerColor = colors.surface,
+            titleContentColor = colors.text,
+            textContentColor = colors.text,
+            icon = {
+                Icon(
+                    Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = colors.cyan,
+                    modifier = Modifier.size(28.dp)
+                )
+            },
+            title = {
+                Text(
+                    "Update available · ${update.tagName}",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "${update.title}$sizeMb",
+                        color = colors.cyan,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    )
+                    Text(
+                        text = update.notes.ifBlank { "Bug fixes and improvements." },
+                        color = colors.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                    if (state.downloadingUpdate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(
+                                progress = { state.updateProgress.coerceIn(0f, 1f) },
+                                color = colors.cyan,
+                                trackColor = colors.surfaceAlt,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp))
+                            )
+                            Text(
+                                "Downloading… ${(state.updateProgress * 100).toInt()}%",
+                                color = colors.cyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { vm.downloadAndInstallUpdate(context) },
+                    enabled = !state.downloadingUpdate
+                ) {
+                    Text(if (state.downloadingUpdate) "Downloading…" else "Update now")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::dismissUpdateDialog,
+                    enabled = !state.downloadingUpdate
+                ) {
+                    Text("Later", color = colors.muted)
+                }
+            }
+        )
     }
 
     if (state.session == null) {
@@ -189,6 +315,71 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
             )
         }
         return
+    }
+
+    if (state.showModelSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { vm.setShowModelSheet(false) },
+            containerColor = colors.surface,
+            contentColor = colors.text
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Smart Model Switcher", color = colors.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text(
+                    "Auto mode picks Vision for photos, Code for debugging, Reasoning for math/logic, and Fast for quick chats.",
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
+                ChipRow(
+                    label = "Mode",
+                    options = listOf("auto" to "⚡ Auto (Smart)", "manual" to "Manual"),
+                    selected = state.prefs.modelMode,
+                    onSelect = vm::updateModelMode
+                )
+                ChipRow(
+                    label = "Provider",
+                    options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
+                    selected = state.prefs.provider,
+                    onSelect = vm::updateProvider
+                )
+                HorizontalDivider(color = colors.border)
+                Text("Available models (${state.filteredModels.size})", color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                    items(state.filteredModels, key = { it.id }) { m ->
+                        val selected = m.id == state.selectedModelId
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.cyan.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable {
+                                    vm.updateSelectedModel(m.id)
+                                    vm.setShowModelSheet(false)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                m.label,
+                                color = if (selected) colors.cyan else colors.text,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
     }
 
     Scaffold(
@@ -223,6 +414,10 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     state = state,
                     onPromptChange = vm::setPromptDraft,
                     onSend = vm::sendMessage,
+                    onStop = vm::stopGenerating,
+                    onRegenerate = vm::regenerateLastReply,
+                    onEditUserMessage = vm::editUserMessage,
+                    onSpeakMessage = vm::speakText,
                     onPickFiles = {
                         filePicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "text/markdown", "text/csv"))
                     },
@@ -235,6 +430,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     },
                     onToggleMic = { requestMicThen { vm.toggleListening() } },
                     onRemoveAttachment = vm::removeAttachment,
+                    onOpenModelSheet = { vm.setShowModelSheet(true) },
                     onQuickPrompt = vm::setPromptDraft,
                     onCopied = vm::showToast
                 )
@@ -257,14 +453,22 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onRefreshMcp = vm::refreshMcpServer,
                     onUpdateMcpTool = vm::updateMcpTool,
                     onCallMcpTool = vm::callMcpTool,
-                    onDeleteMcp = vm::deleteMcpServer
+                    onDeleteMcp = vm::deleteMcpServer,
+                    onToggleAdvancedMcp = vm::toggleAdvancedMcp
                 )
 
                 AppPage.VOICE -> VoiceScreen(
                     state = state,
                     onToggleListening = { requestMicThen { vm.toggleListening() } },
                     onLanguageChange = vm::updateVoiceLanguage,
-                    onToggleVoiceOutput = vm::toggleVoiceOutput
+                    onToggleVoiceOutput = vm::toggleVoiceOutput,
+                    onReadLastReply = vm::readLastReply,
+                    onStopSpeaking = vm::stopSpeaking,
+                    onWakeWordChange = { enabled ->
+                        if (enabled) requestBackgroundWakeStart()
+                        else vm.setWakeWordEnabled(false)
+                    },
+                    onQuickPhoneCommand = vm::runQuickPhoneCommand
                 )
 
                 AppPage.MORE -> MoreScreen(
@@ -273,7 +477,6 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onProviderChange = vm::updateProvider,
                     onModelChange = vm::updateSelectedModel,
                     onModelModeChange = vm::updateModelMode,
-                    onModelGroupChange = vm::updateModelGroup,
                     onThemeChange = vm::updateThemeMode,
                     onAutoLanguageChange = vm::updateAutoLanguage,
                     onNotifyDoneChange = { enabled ->
@@ -287,9 +490,11 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                         }
                     },
                     onWakeWordChange = { enabled ->
-                        if (enabled) requestMicThen { vm.setWakeWordEnabled(true) }
+                        if (enabled) requestBackgroundWakeStart()
                         else vm.setWakeWordEnabled(false)
                     },
+                    onCheckUpdate = { vm.checkForUpdates(manual = true) },
+                    onHistorySearchChange = vm::setHistorySearch,
                     onOpenChat = vm::openChat,
                     onDeleteChat = vm::deleteChat,
                     onRefreshHistory = vm::loadHistory
@@ -306,80 +511,86 @@ private fun AppTopBar(
     onNewChat: () -> Unit
 ) {
     val colors = Nexus.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Image(
-            painter = painterResource(R.drawable.nexus_logo),
-            contentDescription = "NEXUS AI",
-            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-        )
-        Spacer(Modifier.width(9.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text("NEXUS AI", color = colors.text, fontWeight = FontWeight.Black, fontSize = 14.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (state.backendOnline) colors.green else colors.warning)
+    Column(modifier = Modifier.fillMaxWidth().background(colors.surface).statusBarsPadding()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.nexus_logo),
+                contentDescription = "NEXUS AI",
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("NEXUS AI", color = colors.text, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 0.5.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (state.backendOnline) colors.green else colors.warning)
+                    )
+                    Text(
+                        state.backendStatus,
+                        color = colors.muted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            val toolsEnabled = state.toolsToggleAvailable
+            val toolsActive = state.allowToolsForReply && toolsEnabled
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (toolsActive) colors.cyan.copy(alpha = 0.2f) else colors.surfaceAlt)
+                    .border(1.dp, if (toolsActive) colors.cyan else colors.border, RoundedCornerShape(10.dp))
+                    .clickable(enabled = toolsEnabled) { onToggleTools() }
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Hub,
+                    contentDescription = "Toggle tools for reply",
+                    tint = if (toolsEnabled) (if (toolsActive) colors.cyan else colors.text) else colors.muted.copy(alpha = 0.45f),
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    state.backendStatus,
-                    color = colors.muted,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    "Tools",
+                    color = if (toolsEnabled) (if (toolsActive) colors.cyan else colors.text) else colors.muted.copy(alpha = 0.45f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
-        }
 
-        // Tools toggle chip
-        val toolsEnabled = state.toolsToggleAvailable
-        val toolsActive = state.allowToolsForReply && toolsEnabled
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (toolsActive) colors.cyan.copy(alpha = 0.2f) else colors.surfaceAlt)
-                .border(1.dp, if (toolsActive) colors.cyan else colors.border, RoundedCornerShape(10.dp))
-                .clickable(enabled = toolsEnabled) { onToggleTools() }
-                .padding(horizontal = 9.dp, vertical = 7.dp)
-        ) {
-            Icon(
-                Icons.Rounded.Hub,
-                contentDescription = "Toggle tools for reply",
-                tint = if (toolsEnabled) (if (toolsActive) colors.cyan else colors.text) else colors.muted.copy(alpha = 0.45f),
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                "Tools",
-                color = if (toolsEnabled) (if (toolsActive) colors.cyan else colors.text) else colors.muted.copy(alpha = 0.45f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Spacer(Modifier.width(7.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceAlt)
+                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                    .clickable { onNewChat() }
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = colors.cyan, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(2.dp))
+                Text("New", color = colors.text, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            }
         }
-
-        Spacer(Modifier.width(7.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Subtle gradient accent line
+        Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceAlt)
-                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                .clickable { onNewChat() }
-                .padding(horizontal = 9.dp, vertical = 7.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = colors.cyan, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(2.dp))
-            Text("New", color = colors.text, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-        }
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.cyan.copy(alpha = 0.45f), colors.violet.copy(alpha = 0.45f), Color.Transparent)))
+        )
     }
 }
 
@@ -390,50 +601,59 @@ private fun AppBottomBar(
     onSelectPage: (AppPage) -> Unit
 ) {
     val colors = Nexus.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .border(1.dp, colors.border.copy(alpha = 0.6f))
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        val items = listOf(
-            Triple(AppPage.CHAT, Icons.Rounded.ChatBubbleOutline, false),
-            Triple(AppPage.CONNECTIONS, Icons.Rounded.Hub, googleConnected),
-            Triple(AppPage.VOICE, Icons.Rounded.Mic, false),
-            Triple(AppPage.MORE, Icons.Rounded.GridView, false)
-        )
-        items.forEach { (page, icon, showDot) ->
-            val active = currentPage == page
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectPage(page) }
-                    .padding(vertical = 6.dp)
-            ) {
-                Box {
-                    Icon(icon, contentDescription = page.label, tint = if (active) colors.cyan else colors.muted, modifier = Modifier.size(22.dp))
-                    if (showDot) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colors.green)
-                        )
+    Column(modifier = Modifier.fillMaxWidth().background(colors.surface)) {
+        HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            val items = listOf(
+                Triple(AppPage.CHAT, Icons.Rounded.ChatBubbleOutline, false),
+                Triple(AppPage.CONNECTIONS, Icons.Rounded.Hub, googleConnected),
+                Triple(AppPage.VOICE, Icons.Rounded.Mic, false),
+                Triple(AppPage.MORE, Icons.Rounded.GridView, false)
+            )
+            items.forEach { (page, icon, showDot) ->
+                val active = currentPage == page
+                val pillBg by animateColorAsState(if (active) colors.cyan.copy(alpha = 0.16f) else Color.Transparent, label = "pillBg")
+                val tint by animateColorAsState(if (active) colors.cyan else colors.muted, label = "tint")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectPage(page) }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(pillBg)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Icon(icon, contentDescription = page.label, tint = tint, modifier = Modifier.size(21.dp))
+                        if (showDot) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.green)
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        page.label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    )
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    page.label,
-                    color = if (active) colors.cyan else colors.muted,
-                    fontSize = 10.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                )
             }
         }
     }

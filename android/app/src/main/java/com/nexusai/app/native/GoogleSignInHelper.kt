@@ -24,6 +24,16 @@ object GoogleSignInHelper {
         return null
     }
 
+    private fun formatCancelError(e: GetCredentialCancellationException): String {
+        val raw = (e.errorMessage?.toString() ?: e.message.orEmpty()).trim()
+        // Play Services often reports SHA-1 / OAuth DEVELOPER_ERROR as CancellationException.
+        return if (raw.isNotBlank() && !raw.equals("activity is cancelled by the user.", true)) {
+            "Google sign-in failed: $raw"
+        } else {
+            "Google sign-in was cancelled. (If you didn't cancel, verify this APK's SHA-1 is added in Firebase Console.)"
+        }
+    }
+
     suspend fun getGoogleIdToken(context: Context): String {
         val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
         if (clientId.isBlank()) {
@@ -35,7 +45,6 @@ object GoogleSignInHelper {
             ?: throw IllegalStateException("Could not open Google sign-in from this screen.")
         val credentialManager = CredentialManager.create(activity)
 
-        // Use explicit Sign-In with Google button flow first (avoids One Tap cooldown & OEM "No credentials available").
         val signInWithGoogle = GetSignInWithGoogleOption.Builder(clientId).build()
         val primaryRequest = GetCredentialRequest.Builder()
             .addCredentialOption(signInWithGoogle)
@@ -45,9 +54,8 @@ object GoogleSignInHelper {
             val result = credentialManager.getCredential(activity, primaryRequest)
             GoogleIdTokenCredential.createFrom(result.credential.data).idToken
         } catch (e: GetCredentialCancellationException) {
-            throw IllegalStateException("Google sign-in was cancelled.")
+            throw IllegalStateException(formatCancelError(e))
         } catch (_: NoCredentialException) {
-            // Fallback to general Google ID option before reporting setup error
             val fallbackOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
                 .setServerClientId(clientId)
@@ -59,7 +67,7 @@ object GoogleSignInHelper {
                 val result = credentialManager.getCredential(activity, fallbackRequest)
                 GoogleIdTokenCredential.createFrom(result.credential.data).idToken
             } catch (cancel: GetCredentialCancellationException) {
-                throw IllegalStateException("Google sign-in was cancelled.")
+                throw IllegalStateException(formatCancelError(cancel))
             } catch (_: NoCredentialException) {
                 throw IllegalStateException(
                     "Google account unavailable. Make sure a Google account is signed in on this phone and this APK's SHA-1 is added in Firebase Console (com.nexusai.app), or use Email sign-in."

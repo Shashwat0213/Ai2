@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -32,6 +34,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,11 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.nexusai.app.BuildConfig
 import com.nexusai.app.NexusUiState
 import com.nexusai.app.ui.theme.Nexus
 
@@ -60,11 +66,12 @@ fun MoreScreen(
     onProviderChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onModelModeChange: (String) -> Unit,
-    onModelGroupChange: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onAutoLanguageChange: (Boolean) -> Unit,
     onNotifyDoneChange: (Boolean) -> Unit,
     onWakeWordChange: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onHistorySearchChange: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     onDeleteChat: (String) -> Unit,
     onRefreshHistory: () -> Unit
@@ -109,7 +116,7 @@ fun MoreScreen(
             Column {
                 Text("PERSONALIZE YOUR SPACE", color = colors.cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
                 Text("More", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Account, preferences and AI configuration.", color = colors.muted, fontSize = 12.sp)
+                Text("Account, smart AI routing, preferences & history.", color = colors.muted, fontSize = 12.sp)
             }
         }
 
@@ -119,9 +126,9 @@ fun MoreScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(17.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(17.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(18.dp))
                     .padding(14.dp)
             ) {
                 val photo = state.session?.photoUrl
@@ -159,41 +166,30 @@ fun MoreScreen(
             }
         }
 
-        // AI Configuration
+        // Smart AI Configuration
         item {
-            SettingsCard(Icons.Rounded.Settings, "AI configuration", "Choose your default AI model") {
-                SelectRow(
-                    label = "AI provider",
-                    selectedLabel = state.prefs.provider.replaceFirstChar { it.uppercase() },
+            SettingsCard(Icons.Rounded.AutoAwesome, "Smart AI routing", "Auto switches to Vision, Code, Reasoning & Fast") {
+                ChipRow(
+                    label = "Mode",
+                    options = listOf("auto" to "⚡ Auto (Smart)", "manual" to "Manual"),
+                    selected = state.prefs.modelMode,
+                    onSelect = onModelModeChange
+                )
+                Spacer(Modifier.height(10.dp))
+                ChipRow(
+                    label = "Default provider",
                     options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
+                    selected = state.prefs.provider,
                     onSelect = onProviderChange
                 )
+                Spacer(Modifier.height(6.dp))
                 HorizontalDivider(color = colors.border)
                 SelectRow(
-                    label = "Default model",
+                    label = "Fallback / manual model",
                     selectedLabel = state.filteredModels.firstOrNull { it.id == state.selectedModelId }?.label
                         ?: if (state.loadingModels) "Loading…" else "Select model",
                     options = state.filteredModels.map { it.id to it.label },
                     onSelect = onModelChange
-                )
-                HorizontalDivider(color = colors.border)
-                SelectRow(
-                    label = "Model behaviour",
-                    selectedLabel = if (state.prefs.modelMode == "auto") "Auto switch" else "Manual",
-                    options = listOf("manual" to "Manual · keep selection", "auto" to "Auto switch for task"),
-                    onSelect = onModelModeChange
-                )
-                HorizontalDivider(color = colors.border)
-                SelectRow(
-                    label = "Model group",
-                    selectedLabel = state.prefs.modelGroup.replaceFirstChar { it.uppercase() },
-                    options = listOf(
-                        "all" to "All available",
-                        "featured" to "Featured models",
-                        "free" to "Free-labelled",
-                        "vision" to "Vision-capable"
-                    ),
-                    onSelect = onModelGroupChange
                 )
             }
         }
@@ -201,20 +197,21 @@ fun MoreScreen(
         // App Preferences
         item {
             SettingsCard(Icons.Rounded.Tune, "App preferences", "Personalize your NEXUS experience") {
-                SelectRow(
+                ChipRow(
                     label = "Theme",
-                    selectedLabel = state.prefs.themeMode.replaceFirstChar { it.uppercase() },
                     options = listOf("dark" to "Dark", "light" to "Light", "system" to "System"),
+                    selected = state.prefs.themeMode,
                     onSelect = onThemeChange
                 )
+                Spacer(Modifier.height(6.dp))
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Auto Hindi / Hinglish / Indian English", state.prefs.autoLanguage, onAutoLanguageChange)
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Completion notifications", state.prefs.notifyDone, onNotifyDoneChange)
                 HorizontalDivider(color = colors.border)
-                ToggleRow("Hey NEXUS (while app is open)", state.wakeWordEnabled, onWakeWordChange)
+                ToggleRow("Hey NEXUS (background voice)", state.wakeWordEnabled, onWakeWordChange)
                 Text(
-                    "Keep NEXUS open for wake-word listening.",
+                    "Runs as a foreground service with a visible notification and Stop button so you can control your phone from any app.",
                     color = colors.muted,
                     fontSize = 10.sp,
                     modifier = Modifier.padding(top = 4.dp)
@@ -222,30 +219,88 @@ fun MoreScreen(
             }
         }
 
-        // Chat History Header
+        // App Updates
         item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-            ) {
-                Icon(Icons.Rounded.History, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Chat history", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRefreshHistory) { Text("Refresh", color = colors.cyan, fontSize = 11.sp) }
+            SettingsCard(Icons.Rounded.SystemUpdate, "App updates", "Get new features directly inside the app") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Installed version", color = colors.muted, fontSize = 11.sp)
+                        Text("v${BuildConfig.VERSION_NAME}", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        enabled = !state.checkingUpdate,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            if (state.checkingUpdate) "Checking…" else "Check for updates",
+                            color = if (state.checkingUpdate) colors.muted else colors.cyan,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
 
-        if (state.history.isEmpty()) {
+        // Chat History Header + Search
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Chat history (${state.history.size})", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRefreshHistory) { Text("Refresh", color = colors.cyan, fontSize = 11.sp) }
+                }
+                if (state.history.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = state.historySearch,
+                        onValueChange = onHistorySearchChange,
+                        placeholder = { Text("Search chats…", color = colors.muted, fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (state.historySearch.isNotEmpty()) {
+                                IconButton(onClick = { onHistorySearchChange("") }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = colors.muted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.cyan,
+                            unfocusedBorderColor = colors.border,
+                            focusedTextColor = colors.text,
+                            unfocusedTextColor = colors.text,
+                            focusedContainerColor = colors.surface,
+                            unfocusedContainerColor = colors.surface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        val list = state.filteredHistory
+        if (list.isEmpty()) {
             item {
                 Text(
-                    if (state.loadingHistory) "Loading your chats…" else "Your conversations will appear here.",
+                    when {
+                        state.loadingHistory -> "Loading your chats…"
+                        state.historySearch.isNotBlank() -> "No chats match \"${state.historySearch}\"."
+                        else -> "Your conversations will appear here."
+                    },
                     color = colors.muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
         } else {
-            items(state.history, key = { it.id }) { item ->
+            items(list, key = { it.id }) { item ->
                 val active = item.id == state.currentChatId
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +314,7 @@ fun MoreScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(item.title, color = colors.text, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${item.provider} · ${item.model}", color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${item.provider} · ${item.model.substringAfterLast("/")}", color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { deleteTargetId = item.id }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Delete chat", tint = colors.danger, modifier = Modifier.size(18.dp))
@@ -271,7 +326,7 @@ fun MoreScreen(
         item {
             Spacer(Modifier.height(6.dp))
             Text(
-                "NEXUS AI • Native Android v3.2.1",
+                "NEXUS AI • Native Android v${BuildConfig.VERSION_NAME}",
                 color = colors.muted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
@@ -282,7 +337,7 @@ fun MoreScreen(
 
 @Composable
 private fun SettingsCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     content: @Composable () -> Unit
@@ -291,9 +346,9 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(17.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(17.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
@@ -309,8 +364,45 @@ private fun SettingsCard(
                 Text(subtitle, color = colors.muted, fontSize = 10.sp)
             }
         }
-        HorizontalDivider(color = colors.border, modifier = Modifier.padding(bottom = 4.dp))
+        HorizontalDivider(color = colors.border, modifier = Modifier.padding(bottom = 10.dp))
         content()
+    }
+}
+
+@Composable
+fun ChipRow(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    val colors = Nexus.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            options.forEach { (value, text) ->
+                val active = value == selected
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) colors.cyan.copy(alpha = 0.2f) else colors.bg)
+                        .border(1.dp, if (active) colors.cyan else colors.border, RoundedCornerShape(10.dp))
+                        .clickable { onSelect(value) }
+                        .padding(vertical = 9.dp, horizontal = 6.dp)
+                ) {
+                    Text(
+                        text,
+                        color = if (active) colors.cyan else colors.text,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 

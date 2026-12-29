@@ -48,7 +48,8 @@ class NexusApiClient {
         messages: List<ChatMessage>,
         lastMessageContent: String,
         lastMessageAttachments: List<AttachmentItem>,
-        workspaceToolsEnabled: Boolean
+        workspaceToolsEnabled: Boolean,
+        onCallCreated: ((okhttp3.Call) -> Unit)? = null
     ): ChatReply = withContext(Dispatchers.IO) {
         val msgArray = JSONArray()
         val recent = messages.takeLast(40)
@@ -82,7 +83,22 @@ class NexusApiClient {
             .put("model", model)
             .put("messages", msgArray)
             .put("workspaceToolsEnabled", workspaceToolsEnabled)
-        val data = post(token, "/api/chat", body)
+        val req = Request.Builder()
+            .url("$base/api/chat")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(jsonMedia))
+            .build()
+        val call = client.newCall(req)
+        onCallCreated?.invoke(call)
+        val data = call.execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            if (!resp.isSuccessful) {
+                val msg = json.optString("error").ifBlank { "Backend request failed (${resp.code})" }
+                throw IllegalStateException(msg)
+            }
+            json
+        }
         val toolsArr = data.optJSONArray("toolsUsed") ?: JSONArray()
         val tools = (0 until toolsArr.length()).mapNotNull { toolsArr.optString(it).takeIf(String::isNotBlank) }
         ChatReply(reply = data.optString("reply"), toolsUsed = tools)

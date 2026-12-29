@@ -55,7 +55,7 @@ class PreferencesStore(context: Context) {
         return AppPreferences(
             provider = prefs.getString("provider", "groq") ?: "groq",
             selectedModels = modelMap,
-            modelMode = prefs.getString("modelMode", "manual") ?: "manual",
+            modelMode = prefs.getString("modelMode", "auto") ?: "auto",
             modelGroup = prefs.getString("modelGroup", "all") ?: "all",
             themeMode = prefs.getString("themeMode", "dark") ?: "dark",
             autoLanguage = prefs.getBoolean("autoLanguage", true),

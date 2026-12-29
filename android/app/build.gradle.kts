@@ -25,8 +25,8 @@ android {
         applicationId = "com.nexusai.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "3.2.1"
+        versionCode = 4
+        versionName = "3.4.0"
 
         buildConfigField("String", "API_BASE_URL", "\"https://nexus-ai-c4e2.onrender.com\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyC9L-G7qBfr6IXsfdT5L8IVCOvZMIA4x4w\"")

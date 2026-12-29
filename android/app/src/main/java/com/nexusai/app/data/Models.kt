@@ -152,7 +152,7 @@ data class ChatReply(
 data class AppPreferences(
     val provider: String = "groq",
     val selectedModels: Map<String, String> = emptyMap(),
-    val modelMode: String = "manual", // manual | auto
+    val modelMode: String = "auto",   // auto | manual
     val modelGroup: String = "all",   // all | featured | free | vision
     val themeMode: String = "dark",   // dark | light | system
     val autoLanguage: Boolean = true,
