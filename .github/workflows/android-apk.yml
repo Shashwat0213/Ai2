@@ -109,7 +109,9 @@ jobs:
           ${SIGN_NOTE}
 
           ### Features
-          - **Fast/Free Auto-Fallback Routing**: Skips deprecated models (like \`gemini-2.5-flash-lite\`), picks the fastest available free model for **Live Web Search** (\`Groq → Gemini 3.5 → OpenRouter :free\`), and automatically retries backup models on 404/429/rate-limit errors
+          - **Strict Free-Only Cross-Provider Smart Auto**: Always picks the best **free** model across **Groq, Gemini & OpenRouter (\`:free\` only)** for Vision, Docs, Web Search, Code, Reasoning, Writing & Fast — never biased to one provider, with an **8-model automatic fallback queue** so errors/rate-limits/deprecated models recover automatically
+          - **Manual Mode Lock**: Model & provider pickers are locked while in **Auto (Smart)** mode; switch to **Manual** anytime to pick a specific model yourself
+          - **Fast/Free Auto-Fallback Routing**: Skips deprecated models (like \`gemini-2.5-flash-lite\`), adds Gemini \`google_search\` fallback in \`server.js\`, and prevents blank/stuck responses
           - **Bulletproof Voice & Mic Fix**: Chat composer mic now dictates live right into the message box with a visible listening banner, Voice tab auto-sends, and all mic options automatically fall back to Android's native voice dialog (\`RecognizerIntent\`) when inline \`SpeechRecognizer\` fails
           - **Live Web Real-Time Updates**: Toggleable **Live Web** pill in chat (ON by default) automatically pulls current date/time, **Google News**, **DuckDuckGo**, **Wikipedia**, and **CoinGecko** live crypto prices — no more 2024 cutoff answers! Also adds native Gemini Google Search grounding on the backend
           - **New Glass Crystal Icon & Launch Screen**: Sculpted adaptive launcher icon plus animated branded splash/loading screen on startup

@@ -37,6 +37,9 @@ import com.nexusai.app.native.TaskCategory
 import com.nexusai.app.native.VoiceAssistant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,13 +149,14 @@ data class NexusUiState(
             val hasImg = pendingAttachments.any { it.isImage }
             val hasDoc = pendingAttachments.any { !it.isImage }
             if (promptDraft.isBlank() && !hasImg && !hasDoc) return null
+            val map = if (allModels.isNotEmpty()) providerModels + (prefs.provider to allModels) else providerModels
             return LanguageHelper.chooseBestRoute(
                 currentProvider = prefs.provider,
-                currentModelId = selectedModelId,
-                providerModels = providerModels.ifEmpty { mapOf(prefs.provider to allModels) },
+                providerModels = map,
                 text = promptDraft,
                 hasImage = hasImg,
-                hasDocument = hasDoc
+                hasDocument = hasDoc,
+                wantsSearch = prefs.liveWebEnabled && LiveWebHelper.shouldSearchWeb(promptDraft)
             )
         }
 
@@ -546,10 +550,11 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.onFailure { err ->
                 _state.update {
+                    val suppressToast = it.prefs.modelMode == "auto" && it.providerModels.isNotEmpty()
                     it.copy(
                         loadingModels = false,
-                        backendStatus = "Models unavailable",
-                        toastMessage = err.message
+                        backendStatus = if (suppressToast) it.backendStatus else "Models unavailable",
+                        toastMessage = if (suppressToast) it.toastMessage else err.message
                     )
                 }
             }
@@ -557,6 +562,10 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateProvider(provider: String) {
+        if (_state.value.prefs.modelMode == "auto") {
+            showToast("Switch to Manual mode to choose a specific provider/model.")
+            return
+        }
         val cached = _state.value.providerModels[provider]
         val next = _state.value.prefs.copy(provider = provider)
         store.savePreferences(next)
@@ -571,6 +580,10 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSelectedModel(modelId: String) {
         val p = _state.value.prefs
+        if (p.modelMode == "auto") {
+            showToast("Switch to Manual mode to choose a specific provider/model.")
+            return
+        }
         val next = p.copy(selectedModels = p.selectedModels + (p.provider to modelId))
         store.savePreferences(next)
         _state.update { it.copy(prefs = next) }
@@ -781,7 +794,9 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         activeChatJob = null
         if (_state.value.sending) {
             _state.update { st ->
-                val cleaned = st.messages.dropLastWhile { it.role == "assistant" && it.content == "Thinking…" }
+                val cleaned = st.messages.dropLastWhile {
+                    it.role == "assistant" && (it.content == "Thinking…" || it.content.startsWith("Searching the live web"))
+                }
                 st.copy(messages = cleaned, sending = false, toastMessage = "Stopped generating.")
             }
         }
@@ -913,42 +928,9 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val wantsLiveWeb = st.prefs.liveWebEnabled && LiveWebHelper.shouldSearchWeb(displayText)
-        val mapWithCurrent = st.providerModels + (provider to st.allModels)
-        val candidates = if (st.prefs.modelMode == "auto") {
-            LanguageHelper.buildCandidateQueue(
-                currentProvider = provider,
-                currentModelId = model,
-                providerModels = mapWithCurrent,
-                text = displayText,
-                hasImage = hasImage,
-                hasDocument = hasDoc,
-                wantsSearch = wantsLiveWeb
-            )
-        } else {
-            listOf(com.nexusai.app.native.ModelCandidate(provider, model))
-        }
+        val isAutoMode = st.prefs.modelMode == "auto"
 
-        if (st.prefs.modelMode == "auto") {
-            val route = LanguageHelper.chooseBestRoute(
-                currentProvider = provider,
-                currentModelId = model,
-                providerModels = mapWithCurrent,
-                text = displayText,
-                hasImage = hasImage,
-                hasDocument = hasDoc,
-                wantsSearch = wantsLiveWeb
-            )
-            if (route != null) {
-                provider = route.provider
-                model = route.modelId
-                routeBadge = " · Auto: ${route.category.badge}"
-            } else if (hasImage && !ModelInfo(model, model).isVision) {
-                showToast("No vision model available yet. Try switching provider to Gemini.")
-                return
-            }
-        }
-
-        if (candidates.isEmpty() || model.isBlank()) {
+        if (!isAutoMode && model.isBlank()) {
             showToast("Select an available model first.")
             return
         }
@@ -958,10 +940,15 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
 
         val userMsg = ChatMessage(role = "user", content = displayText, attachments = attachments)
         val updatedMessages = st.messages + userMsg
+        val pendingMeta = if (isAutoMode) {
+            "Auto · Selecting best free model…"
+        } else {
+            "$provider · ${model.substringAfterLast("/")}"
+        }
         val pendingMsg = ChatMessage(
             role = "assistant",
             content = if (wantsLiveWeb) "Searching the live web…" else "Thinking…",
-            meta = "$provider · ${model.substringAfterLast("/")}$routeBadge"
+            meta = pendingMeta
         )
 
         _state.update {
@@ -977,20 +964,92 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         activeChatJob = viewModelScope.launch {
             var replyReceived = false
             try {
-                val liveResult = if (wantsLiveWeb) {
-                    runCatching { LiveWebHelper.fetchLiveContext(displayText) }.getOrNull()
-                } else null
+                val s = validSession()
+                var mergedMap = if (st.allModels.isNotEmpty()) {
+                    st.providerModels + (st.prefs.provider to st.allModels)
+                } else {
+                    st.providerModels
+                }
 
-                if (wantsLiveWeb) {
-                    _state.update {
-                        it.copy(
-                            messages = updatedMessages + ChatMessage(
-                                role = "assistant",
-                                content = "Thinking…",
-                                meta = "$provider · ${model.substringAfterLast("/")}$routeBadge"
-                            )
-                        )
+                val liveResult = coroutineScope {
+                    val webDeferred = if (wantsLiveWeb) {
+                        async { runCatching { LiveWebHelper.fetchLiveContext(displayText) }.getOrNull() }
+                    } else null
+
+                    val missingDeferred = if (isAutoMode) {
+                        listOf("groq", "gemini", "openrouter")
+                            .filter { mergedMap[it].isNullOrEmpty() }
+                            .map { prov ->
+                                async {
+                                    prov to runCatching { api.fetchModels(s.idToken, prov) }.getOrDefault(emptyList())
+                                }
+                            }
+                    } else emptyList()
+
+                    if (missingDeferred.isNotEmpty()) {
+                        val fetched = missingDeferred.awaitAll().filter { it.second.isNotEmpty() }.toMap()
+                        if (fetched.isNotEmpty()) {
+                            mergedMap = mergedMap + fetched
+                            _state.update { cur ->
+                                cur.copy(providerModels = cur.providerModels + fetched)
+                            }
+                        }
                     }
+                    webDeferred?.await()
+                }
+
+                val candidates = if (isAutoMode) {
+                    LanguageHelper.buildCandidateQueue(
+                        providerModels = mergedMap,
+                        text = displayText,
+                        hasImage = hasImage,
+                        hasDocument = hasDoc,
+                        wantsSearch = wantsLiveWeb
+                    )
+                } else {
+                    listOf(com.nexusai.app.native.ModelCandidate(provider, model))
+                }
+
+                if (isAutoMode) {
+                    val route = LanguageHelper.chooseBestRoute(
+                        currentProvider = provider,
+                        providerModels = mergedMap,
+                        text = displayText,
+                        hasImage = hasImage,
+                        hasDocument = hasDoc,
+                        wantsSearch = wantsLiveWeb
+                    )
+                    if (route != null) {
+                        provider = route.provider
+                        model = route.modelId
+                        routeBadge = " · Auto: ${route.category.badge}"
+                    } else if (hasImage) {
+                        val noVision = "No free vision model available right now. Check connection and retry."
+                        _state.update {
+                            it.copy(
+                                messages = updatedMessages + ChatMessage(role = "assistant", content = noVision),
+                                sending = false,
+                                toastMessage = noVision
+                            )
+                        }
+                        return@launch
+                    } else {
+                        throw IllegalStateException("No free AI model is available right now. Check connection and retry.")
+                    }
+                }
+
+                if (candidates.isEmpty() || model.isBlank()) {
+                    throw IllegalStateException("No free AI model is available right now. Check connection and retry.")
+                }
+
+                _state.update {
+                    it.copy(
+                        messages = updatedMessages + ChatMessage(
+                            role = "assistant",
+                            content = "Thinking…",
+                            meta = "$provider · ${model.substringAfterLast("/")}$routeBadge"
+                        )
+                    )
                 }
 
                 val apiText = buildString {
@@ -1006,7 +1065,6 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }.take(11_800)
 
-                val s = validSession()
                 var usedProvider = provider
                 var usedModel = model
                 var lastError: Throwable? = null
@@ -1027,7 +1085,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                                 )
                             }
                         }
-                        res = api.sendChat(
+                        val attemptRes = api.sendChat(
                             token = s.idToken,
                             provider = cand.provider,
                             model = cand.modelId,
@@ -1038,26 +1096,58 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                             clientWebGrounded = liveResult != null && liveResult.sourceCount > 0,
                             onCallCreated = { call -> activeChatCall = call }
                         )
-                        if (res.reply.isNotBlank()) break
+                        if (attemptRes.reply.isNotBlank()) {
+                            res = attemptRes
+                            break
+                        } else {
+                            val emptyErr = IllegalStateException("Empty reply from ${cand.provider} · ${cand.modelId}")
+                            lastError = emptyErr
+                            res = null
+                            if (attemptIdx == candidates.lastIndex) {
+                                throw emptyErr
+                            }
+                        }
                     } catch (err: Throwable) {
                         if (err is CancellationException) throw err
                         lastError = err
                         val msg = err.message.orEmpty().lowercase()
-                        val retryable = msg.contains("no longer available") ||
+                        if (msg.contains("session expired")) throw err
+                        val retryable = msg.contains("no longer") ||
                             msg.contains("deprecated") ||
                             msg.contains("decommissioned") ||
                             msg.contains("not found") ||
                             msg.contains("not supported") ||
+                            msg.contains("400") ||
+                            msg.contains("401") ||
+                            msg.contains("402") ||
+                            msg.contains("403") ||
                             msg.contains("404") ||
                             msg.contains("429") ||
+                            msg.contains("500") ||
+                            msg.contains("502") ||
+                            msg.contains("503") ||
+                            msg.contains("504") ||
+                            msg.contains("credit") ||
+                            msg.contains("payment") ||
+                            msg.contains("billing") ||
+                            msg.contains("invalid") ||
+                            msg.contains("model") ||
+                            msg.contains("image") ||
+                            msg.contains("vision") ||
+                            msg.contains("multimodal") ||
+                            msg.contains("tool") ||
                             msg.contains("rate") ||
                             msg.contains("quota") ||
                             msg.contains("overload") ||
                             msg.contains("unavailable") ||
-                            msg.contains("503") ||
-                            msg.contains("502") ||
-                            msg.contains("500") ||
-                            msg.contains("empty")
+                            msg.contains("busy") ||
+                            msg.contains("capacity") ||
+                            msg.contains("timeout") ||
+                            msg.contains("socket") ||
+                            msg.contains("eof") ||
+                            msg.contains("reset") ||
+                            msg.contains("empty") ||
+                            msg.contains("failed")
                         if (!retryable || attemptIdx == candidates.lastIndex) {
                             throw err
                         }

@@ -427,7 +427,10 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
             ) {
                 Text("Smart Model Switcher", color = colors.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 Text(
-                    "Auto mode picks Vision for photos, Code for debugging, Reasoning for math/logic, and Fast for quick chats.",
+                    if (state.prefs.modelMode == "auto")
+                        "Smart mode automatically selects the best free model across Groq, Gemini & OpenRouter (:free) for every task. Switch to Manual to pick your own model."
+                    else
+                        "Manual mode — choose any provider and model directly.",
                     color = colors.muted,
                     fontSize = 12.sp
                 )
@@ -437,38 +440,75 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     selected = state.prefs.modelMode,
                     onSelect = vm::updateModelMode
                 )
-                ChipRow(
-                    label = "Provider",
-                    options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
-                    selected = state.prefs.provider,
-                    onSelect = vm::updateProvider
-                )
-                HorizontalDivider(color = colors.border)
-                Text("Available models (${state.filteredModels.size})", color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                    items(state.filteredModels, key = { it.id }) { m ->
-                        val selected = m.id == state.selectedModelId
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) colors.cyan.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable {
-                                    vm.updateSelectedModel(m.id)
-                                    vm.setShowModelSheet(false)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                if (state.prefs.modelMode == "auto") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.bg)
+                            .border(1.dp, colors.cyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .padding(14.dp)
+                    ) {
+                        Text("Active Smart Routing (Free & Best)", color = colors.cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("• Photos / Vision → Gemini → OpenRouter :free → Groq", color = colors.text, fontSize = 11.5.sp)
+                        Text("• PDFs / Docs → Gemini → Groq → OpenRouter :free", color = colors.text, fontSize = 11.5.sp)
+                        Text("• Live Web / Fast → Groq → Gemini → OpenRouter :free", color = colors.text, fontSize = 11.5.sp)
+                        Text("• Code → Groq → OpenRouter :free → Gemini", color = colors.text, fontSize = 11.5.sp)
+                        Text("• Reasoning → OpenRouter :free → Gemini → Groq", color = colors.text, fontSize = 11.5.sp)
+                        HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 4.dp))
+                        val groqCount = state.providerModels["groq"]?.size ?: 0
+                        val gemCount = state.providerModels["gemini"]?.size ?: 0
+                        val orFreeCount = state.providerModels["openrouter"]?.count {
+                            it.id.endsWith(":free", ignoreCase = true) || it.id.equals("openrouter/free", ignoreCase = true)
+                        } ?: 0
+                        Text(
+                            "Loaded pools · Groq: $groqCount · Gemini: $gemCount · OpenRouter free: $orFreeCount",
+                            color = colors.muted,
+                            fontSize = 10.5.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Button(
+                            onClick = { vm.updateModelMode("manual") },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                m.label,
-                                color = if (selected) colors.cyan else colors.text,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
+                            Text("Switch to Manual to pick a model", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    ChipRow(
+                        label = "Provider",
+                        options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
+                        selected = state.prefs.provider,
+                        onSelect = vm::updateProvider
+                    )
+                    HorizontalDivider(color = colors.border)
+                    Text("Available models (${state.filteredModels.size})", color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                        items(state.filteredModels, key = { it.id }) { m ->
+                            val selected = m.id == state.selectedModelId
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.cyan.copy(alpha = 0.14f) else Color.Transparent)
+                                    .clickable {
+                                        vm.updateSelectedModel(m.id)
+                                        vm.setShowModelSheet(false)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    m.label,
+                                    color = if (selected) colors.cyan else colors.text,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

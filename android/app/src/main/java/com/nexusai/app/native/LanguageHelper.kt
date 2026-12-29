@@ -50,19 +50,18 @@ object LanguageHelper {
 
     // Exclude deprecated, non-chat, or unavailable models so auto-routing never hits dead endpoints.
     private val BLOCKED_MODEL_RE = Regex(
-        "(gemini-2\\.5-flash-lite|gemini-1\\.5|gemini-1\\.0|gemini-pro-vision|embed|tts|whisper|guard|imagen|veo|aqa|learnlm)",
+        "(gemini-2\\.5-flash-lite|gemini-1\\.5|gemini-1\\.0|gemini-pro-vision|embed|tts|whisper|guard|imagen|veo|aqa|learnlm|robotics|computer-use|audio)",
         RegexOption.IGNORE_CASE
     )
 
     private val VISION_PATTERNS = listOf(
         Regex("gemini-3.*flash", RegexOption.IGNORE_CASE),
+        Regex("gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
         Regex("gemini-2\\.5-flash", RegexOption.IGNORE_CASE),
-        Regex("gemini-2\\.0-flash", RegexOption.IGNORE_CASE),
-        Regex("gemini.*flash", RegexOption.IGNORE_CASE),
-        Regex("llama-4", RegexOption.IGNORE_CASE),
-        Regex("pixtral", RegexOption.IGNORE_CASE),
-        Regex("qwen.*vl", RegexOption.IGNORE_CASE),
-        Regex("vision|molmo|internvl", RegexOption.IGNORE_CASE)
+        Regex("gemini-2\\.0-flash$", RegexOption.IGNORE_CASE),
+        Regex("llama-4.*scout|llama-4.*maverick|llama-4", RegexOption.IGNORE_CASE),
+        Regex("qwen.*vl.*:free|pixtral.*:free|gemma-3.*:free|vision.*:free", RegexOption.IGNORE_CASE),
+        Regex("qwen.*vl|pixtral|vision|molmo|internvl", RegexOption.IGNORE_CASE)
     )
     private val SEARCH_PATTERNS = listOf(
         Regex("llama-3\\.3-70b-versatile", RegexOption.IGNORE_CASE),
@@ -71,40 +70,39 @@ object LanguageHelper {
         Regex("gemini-3.*flash", RegexOption.IGNORE_CASE),
         Regex("gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
         Regex("gemini-2\\.5-flash", RegexOption.IGNORE_CASE),
-        Regex("gemini-2\\.0-flash", RegexOption.IGNORE_CASE),
-        Regex(":free", RegexOption.IGNORE_CASE),
-        Regex("llama-3\\.3-70b|qwen|mistral", RegexOption.IGNORE_CASE)
+        Regex("llama-3\\.3.*:free|qwen.*:free|mistral.*:free|gemini.*:free|:free", RegexOption.IGNORE_CASE)
     )
     private val CODING_PATTERNS = listOf(
-        Regex("qwen.*coder|codestral|deepseek-coder", RegexOption.IGNORE_CASE),
+        Regex("qwen.*coder.*:free|deepseek.*coder.*:free|codestral.*:free", RegexOption.IGNORE_CASE),
         Regex("llama-3\\.3-70b-versatile|llama-3\\.3-70b", RegexOption.IGNORE_CASE),
-        Regex("gemini-3.*flash|gemini-2\\.5-(pro|flash)", RegexOption.IGNORE_CASE),
-        Regex("deepseek.*r1|deepseek.*v3|deepseek", RegexOption.IGNORE_CASE),
-        Regex("gpt-oss|qwen.*3|qwen.*2\\.5|coder|code", RegexOption.IGNORE_CASE)
+        Regex("qwen.*coder|codestral|deepseek-coder", RegexOption.IGNORE_CASE),
+        Regex("gemini-3.*flash|gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
+        Regex("deepseek.*:free|qwen.*3.*:free|gpt-oss|:free", RegexOption.IGNORE_CASE)
     )
     private val REASONING_PATTERNS = listOf(
+        Regex("deepseek-r1.*:free|qwq.*:free|thinking.*:free", RegexOption.IGNORE_CASE),
         Regex("deepseek-r1|qwq|thinking", RegexOption.IGNORE_CASE),
-        Regex("gemini-2\\.5-pro|gemini-3.*pro|gemini-3.*flash", RegexOption.IGNORE_CASE),
-        Regex("llama-3\\.3-70b|qwen.*3|deepseek", RegexOption.IGNORE_CASE),
-        Regex("gemini-2\\.5-flash$", RegexOption.IGNORE_CASE)
+        Regex("gemini-2\\.5-pro|gemini-3.*pro|gemini-3.*flash|gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
+        Regex("llama-3\\.3-70b-versatile|qwen.*3|deepseek", RegexOption.IGNORE_CASE)
     )
     private val DOCUMENT_PATTERNS = listOf(
         Regex("gemini-3.*flash|gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
-        Regex("gemini-2\\.5-pro|gemini-2\\.0-flash", RegexOption.IGNORE_CASE),
-        Regex("llama-3\\.3-70b|qwen.*(2\\.5|3)|mistral", RegexOption.IGNORE_CASE)
+        Regex("gemini-2\\.5-pro|gemini-2\\.0-flash$", RegexOption.IGNORE_CASE),
+        Regex("llama-3\\.3-70b-versatile|llama-3\\.3-70b", RegexOption.IGNORE_CASE),
+        Regex("qwen.*:free|mistral.*:free|llama.*:free|:free", RegexOption.IGNORE_CASE)
     )
     private val WRITING_PATTERNS = listOf(
         Regex("llama-3\\.3-70b-versatile|llama-3\\.3-70b", RegexOption.IGNORE_CASE),
         Regex("gemini-3\\.5-flash-lite|gemini-3.*flash|gemini-2\\.5-flash$", RegexOption.IGNORE_CASE),
         Regex("llama-3\\.1-8b-instant", RegexOption.IGNORE_CASE),
-        Regex("mistral|qwen|gemma", RegexOption.IGNORE_CASE)
+        Regex("mistral.*:free|qwen.*:free|gemma.*:free|:free", RegexOption.IGNORE_CASE)
     )
     private val FAST_PATTERNS = listOf(
         Regex("llama-3\\.1-8b-instant|8b.*instant", RegexOption.IGNORE_CASE),
         Regex("gemini-3\\.5-flash-lite|gemini-3.*flash-lite", RegexOption.IGNORE_CASE),
         Regex("llama-3\\.3-70b-versatile", RegexOption.IGNORE_CASE),
         Regex("gemini-2\\.5-flash$|gemini-2\\.0-flash$", RegexOption.IGNORE_CASE),
-        Regex("gemma.*:free|llama.*:free|fast|mini", RegexOption.IGNORE_CASE)
+        Regex("gemma.*:free|llama.*:free|:free", RegexOption.IGNORE_CASE)
     )
 
     fun detectReplyLanguage(text: String, autoEnabled: Boolean): String {
@@ -130,8 +128,27 @@ object LanguageHelper {
         }
     }
 
-    private fun usableModels(list: List<ModelInfo>): List<ModelInfo> =
-        list.filterNot { BLOCKED_MODEL_RE.containsMatchIn(it.id) }
+    /**
+     * Strictly keeps ONLY non-deprecated, free-tier chat models in Smart Auto mode:
+     * - OpenRouter: ONLY `:free` models (never accidentally hits paid 402 models)
+     * - Groq & Gemini: all non-blocked chat models (already free-tier APIs)
+     * - When attaching an image (`visionOnly = true`), strictly keeps vision-capable models.
+     */
+    private fun smartFreePool(provider: String, list: List<ModelInfo>, visionOnly: Boolean): List<ModelInfo> {
+        return list.filter { m ->
+            if (BLOCKED_MODEL_RE.containsMatchIn(m.id)) return@filter false
+            if (provider == "openrouter" &&
+                !m.id.endsWith(":free", ignoreCase = true) &&
+                !m.id.equals("openrouter/free", ignoreCase = true)
+            ) return@filter false
+            if (visionOnly) {
+                val okVision = m.isVision ||
+                    (provider == "gemini" && Regex("gemini-(2|3).*flash|gemini-2\\.5-pro", RegexOption.IGNORE_CASE).containsMatchIn(m.id))
+                if (!okVision) return@filter false
+            }
+            true
+        }
+    }
 
     private fun pickBest(models: List<ModelInfo>, patterns: List<Regex>): String? {
         if (models.isEmpty()) return null
@@ -153,22 +170,25 @@ object LanguageHelper {
         TaskCategory.GENERAL -> WRITING_PATTERNS
     }
 
-    private fun providerOrderFor(category: TaskCategory, currentProvider: String): List<String> {
-        val base = when (category) {
-            // Fast + free + reliable order for web search & everyday speed
-            TaskCategory.SEARCH, TaskCategory.FAST -> listOf("groq", "gemini", "openrouter")
-            TaskCategory.VISION, TaskCategory.DOCUMENT -> listOf("gemini", "openrouter", "groq")
-            TaskCategory.CODING, TaskCategory.REASONING, TaskCategory.WRITING, TaskCategory.GENERAL -> listOf(currentProvider, "groq", "gemini", "openrouter")
-        }
-        return base.distinct()
+    /**
+     * Provider-neutral Smart Auto priority across ALL 3 providers (Groq, Gemini, OpenRouter :free).
+     * Never biased to the user's manual default provider!
+     */
+    private fun providerOrderFor(category: TaskCategory): List<String> = when (category) {
+        TaskCategory.VISION -> listOf("gemini", "openrouter", "groq")
+        TaskCategory.DOCUMENT -> listOf("gemini", "groq", "openrouter")
+        TaskCategory.CODING -> listOf("groq", "openrouter", "gemini")
+        TaskCategory.REASONING -> listOf("openrouter", "gemini", "groq")
+        TaskCategory.SEARCH -> listOf("groq", "gemini", "openrouter")
+        TaskCategory.FAST -> listOf("groq", "gemini", "openrouter")
+        TaskCategory.WRITING, TaskCategory.GENERAL -> listOf("groq", "gemini", "openrouter")
     }
 
     /**
-     * Picks the best available, non-deprecated (provider, model) for the task.
+     * Picks the single best FREE (provider, model) across all 3 providers for the task.
      */
     fun chooseBestRoute(
         currentProvider: String,
-        currentModelId: String,
         providerModels: Map<String, List<ModelInfo>>,
         text: String,
         hasImage: Boolean,
@@ -177,8 +197,6 @@ object LanguageHelper {
     ): ModelRoute? {
         val category = detectCategory(text, hasImage, hasDocument, wantsSearch)
         val candidates = buildCandidateQueue(
-            currentProvider = currentProvider,
-            currentModelId = currentModelId,
             providerModels = providerModels,
             text = text,
             hasImage = hasImage,
@@ -195,12 +213,10 @@ object LanguageHelper {
     }
 
     /**
-     * Builds a ranked list of up to 5 fast, available, free, non-deprecated fallback models
-     * across providers so requests automatically recover from deprecated/rate-limited models.
+     * Builds a ranked list of up to 8 FREE, best, non-deprecated fallback models across
+     * ALL 3 providers (Groq, Gemini, OpenRouter :free) so Smart Auto always succeeds.
      */
     fun buildCandidateQueue(
-        currentProvider: String,
-        currentModelId: String,
         providerModels: Map<String, List<ModelInfo>>,
         text: String,
         hasImage: Boolean,
@@ -216,31 +232,35 @@ object LanguageHelper {
             if (c !in queue) queue.add(c)
         }
 
-        val order = providerOrderFor(category, currentProvider)
+        val order = providerOrderFor(category)
+        // Pass 1: top match from each provider in task-optimal order
         for (prov in order) {
-            val pool = usableModels(providerModels[prov].orEmpty())
-            val best = pickBest(pool, patterns)
-            if (best != null) addUnique(prov, best)
-
-            // For OpenRouter, prefer :free models before paid ones
-            if (prov == "openrouter") {
-                pool.firstOrNull { it.isFree && (it.isFeatured || it.id.contains("llama", true) || it.id.contains("qwen", true) || it.id.contains("mistral", true)) }
-                    ?.let { addUnique(prov, it.id) }
-            }
-            // Add a secondary reliable model per provider if not image-only
-            if (!hasImage && prov == "groq") {
-                pool.firstOrNull { it.id.contains("llama-3.1-8b-instant", true) }?.let { addUnique(prov, it.id) }
-                pool.firstOrNull { it.id.contains("llama-3.3-70b", true) }?.let { addUnique(prov, it.id) }
-            }
-            if (!hasImage && prov == "gemini") {
-                pool.firstOrNull { it.id.contains("gemini-3.5-flash-lite", true) }?.let { addUnique(prov, it.id) }
-                pool.firstOrNull { it.id.equals("gemini-2.5-flash", true) }?.let { addUnique(prov, it.id) }
+            val pool = smartFreePool(prov, providerModels[prov].orEmpty(), visionOnly = hasImage)
+            pickBest(pool, patterns)?.let { addUnique(prov, it) }
+        }
+        // Pass 2: strong free backup models from each provider
+        for (prov in order) {
+            val pool = smartFreePool(prov, providerModels[prov].orEmpty(), visionOnly = hasImage)
+            when (prov) {
+                "groq" -> {
+                    pool.firstOrNull { it.id.contains("llama-3.3-70b-versatile", true) }?.let { addUnique(prov, it.id) }
+                    pool.firstOrNull { it.id.contains("llama-3.1-8b-instant", true) }?.let { addUnique(prov, it.id) }
+                    pool.firstOrNull { !hasImage || it.isVision }?.let { addUnique(prov, it.id) }
+                }
+                "gemini" -> {
+                    pool.firstOrNull { it.id.contains("gemini-3.5-flash-lite", true) && !hasImage }?.let { addUnique(prov, it.id) }
+                    pool.firstOrNull { it.id.equals("gemini-2.5-flash", true) }?.let { addUnique(prov, it.id) }
+                    pool.firstOrNull { it.id.contains("gemini-3", true) && it.id.contains("flash", true) }?.let { addUnique(prov, it.id) }
+                    pool.firstOrNull { it.id.equals("gemini-2.0-flash", true) }?.let { addUnique(prov, it.id) }
+                }
+                "openrouter" -> {
+                    pool.filter { it.isFeatured || it.id.contains("llama", true) || it.id.contains("qwen", true) || it.id.contains("deepseek", true) || it.id.contains("mistral", true) }
+                        .take(2)
+                        .forEach { addUnique(prov, it.id) }
+                    pool.firstOrNull()?.let { addUnique(prov, it.id) }
+                }
             }
         }
-
-        if (!hasImage && currentModelId.isNotBlank()) {
-            addUnique(currentProvider, currentModelId)
-        }
-        return queue.take(5)
+        return queue.take(8)
     }
 }

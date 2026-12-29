@@ -2,7 +2,8 @@
 
 Native Android conversion of the NEXUS AI workspace, sharing the exact same Firebase project (`workflow-709b0`), Firestore chat schema (`users/{uid}/chats`), and Render backend (`https://nexus-ai-c4e2.onrender.com`).
 
-## Features Included (v3.8.1)
+## Features Included (v3.9.0)
+- **Strict Free-Only Cross-Provider Smart Auto (`LanguageHelper`)**: Auto mode selects the single best **free** model across **all 3 providers** (`Groq`, `Gemini`, and `OpenRouter :free` only — never biased to default provider, never uses paid models, and never sends photos to text-only models), with an **8-model automatic fallback queue** across providers on any recoverable API error (`400/402/403/404/429/5xx/timeout/empty/deprecated`). Manual provider/model pickers are **locked in Smart Auto** — switch to **Manual** to pick a specific model!
 - **Zero-Duplicate Dictation & Hindi/Devanagari Phone Actions**: Fixed doubled partial+final speech text in Chat dictation, added Devanagari live web cues (`LiveWebHelper` + `server.js`), and added **Play X on YouTube** + Devanagari command support (`PhoneActionHelper`) opening directly in the YouTube app!
 - **Fast/Free Auto-Fallback Smart Routing (`LanguageHelper`)**: Blocks deprecated models (`gemini-2.5-flash-lite`, `1.5`), prioritizes fast/free search-capable models (`Groq → Gemini 3.5 → OpenRouter :free`), and automatically retries backup models if a provider returns 404/429/rate-limit/unavailable errors.
 - **Bulletproof Voice & Mic (`VoiceAssistant`)**: Chat mic dictates directly into the message box with a live listening banner, Voice tab auto-sends, and all mic buttons automatically fall back to Android's native `RecognizerIntent` dialog when inline `SpeechRecognizer` fails.

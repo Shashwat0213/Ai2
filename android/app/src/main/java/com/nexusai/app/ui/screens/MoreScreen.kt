@@ -186,7 +186,7 @@ fun MoreScreen(
 
         // Smart AI Engine
         item {
-            SettingsCard(Icons.Rounded.AutoAwesome, "Smart AI engine", "Auto chooses Vision, Code, Reasoning & Fast") {
+            SettingsCard(Icons.Rounded.AutoAwesome, "Smart AI engine", "Best free model across Groq, Gemini & OpenRouter") {
                 ChipRow(
                     label = "Mode",
                     options = listOf("auto" to "⚡ Auto (Smart)", "manual" to "Manual"),
@@ -194,21 +194,47 @@ fun MoreScreen(
                     onSelect = onModelModeChange
                 )
                 Spacer(Modifier.height(10.dp))
-                ChipRow(
-                    label = "Default provider",
-                    options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
-                    selected = state.prefs.provider,
-                    onSelect = onProviderChange
-                )
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = colors.border)
-                SelectRow(
-                    label = "Fallback / manual model",
-                    selectedLabel = state.filteredModels.firstOrNull { it.id == state.selectedModelId }?.label
-                        ?: if (state.loadingModels) "Loading…" else "Select model",
-                    options = state.filteredModels.map { it.id to it.label },
-                    onSelect = onModelChange
-                )
+                if (state.prefs.modelMode == "auto") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.cyan.copy(alpha = 0.08f))
+                            .border(1.dp, colors.cyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Auto-routing active (Free & Best only)",
+                                color = colors.cyan,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "NEXUS automatically picks the best free model across Groq, Gemini, and OpenRouter (:free) for every photo, code, search, or chat — with automatic fallback if any model fails. Switch to Manual mode to choose a model yourself.",
+                                color = colors.muted,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                } else {
+                    ChipRow(
+                        label = "Provider",
+                        options = listOf("groq" to "Groq", "openrouter" to "OpenRouter", "gemini" to "Gemini"),
+                        selected = state.prefs.provider,
+                        onSelect = onProviderChange
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = colors.border)
+                    SelectRow(
+                        label = "Selected model",
+                        selectedLabel = state.filteredModels.firstOrNull { it.id == state.selectedModelId }?.label
+                            ?: if (state.loadingModels) "Loading…" else "Select model",
+                        options = state.filteredModels.map { it.id to it.label },
+                        onSelect = onModelChange
+                    )
+                }
             }
         }
 

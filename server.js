@@ -721,9 +721,25 @@ app.post("/api/chat", requireAuth, async (req, res) => {
       const liveCtx = await fetchServerLiveWebContext(lastUserText).catch(() => "");
       if (liveCtx) messages[lastIdx].content = `${lastUserText}\n\n${liveCtx}`.slice(0, 12000);
     }
-    const result = name === "gemini"
-      ? await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools, useGeminiSearch)
-      : await runOpenAICompatibleChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools);
+    let result;
+    if (name === "gemini") {
+      try {
+        result = await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools, useGeminiSearch);
+      } catch (gemErr) {
+        const isDeadModel = /no longer available|not found|deprecated|404/i.test(String(gemErr?.message || ""));
+        if (useGeminiSearch && !isDeadModel) {
+          const fallbackCtx = await fetchServerLiveWebContext(lastUserText).catch(() => "");
+          if (fallbackCtx) messages[lastIdx].content = `${lastUserText}\n\n${fallbackCtx}`.slice(0, 12000);
+          result = await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools, false);
+          result.toolsUsed = result.toolsUsed || [];
+          if (fallbackCtx && !result.toolsUsed.includes("live_web")) result.toolsUsed.push("live_web");
+        } else {
+          throw gemErr;
+        }
+      }
+    } else {
+      result = await runOpenAICompatibleChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools);
+    }
     if (!result.reply) throw new Error("Model returned an empty response.");
     const toolsUsed = result.toolsUsed || [];
     if (wantsLiveWeb && !useGeminiSearch && !toolsUsed.includes("live_web")) toolsUsed.push("live_web");
