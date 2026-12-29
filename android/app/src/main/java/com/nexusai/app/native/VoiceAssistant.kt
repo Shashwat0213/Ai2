@@ -19,7 +19,7 @@ class VoiceAssistant(
     private val onPartialTranscript: (String) -> Unit,
     private val onFinalTranscript: (String, Boolean) -> Unit,
     private val onFallbackToSystemVoice: (Boolean) -> Unit,
-    private val onWakeWordDetected: () -> Unit,
+    private val onWakeWordDetected: (String) -> Unit,
     private val onWakeWordFatalError: (String) -> Unit
 ) : TextToSpeech.OnInitListener {
 
@@ -29,8 +29,17 @@ class VoiceAssistant(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var wakeActive = false
+    private var wakeWanted = false
     private var appVisible = true
+    private var wakeLanguage = "en-IN"
+    private var wakeErrors = 0
     private var currentAutoSend = true
+    private var restartWakeRunnable: Runnable? = null
+
+    private val WAKE_PHRASE = Regex(
+        "(?:\\b(?:hey|hi|hello|ok|okay|yo|wake up)\\s+)?\\b(?:nexus|nexas|nexis|naxus|next us)\\b|(?:हे|हाय|हेलो|ओके)?\\s*(?:नेक्सस|नैक्सस)",
+        RegexOption.IGNORE_CASE
+    )
 
     init {
         runCatching {
@@ -46,20 +55,24 @@ class VoiceAssistant(
         SpeechRecognizer.isRecognitionAvailable(context)
     }.getOrDefault(false)
 
-    fun setAppVisible(visible: Boolean, wakeEnabled: Boolean) {
+    fun setAppVisible(visible: Boolean, inAppWakeEnabled: Boolean, languageTag: String = "en-IN") {
         appVisible = visible
+        wakeWanted = inAppWakeEnabled
+        wakeLanguage = languageTag
         if (!visible) {
-            stopWakeWord()
+            stopWakeWord(keepWanted = true)
             stopListening(showStatus = false)
-        } else if (wakeEnabled && !wakeActive) {
-            startWakeWord()
+        } else if (inAppWakeEnabled && recognizer == null && !wakeActive) {
+            startWakeWord(languageTag)
+        } else if (!inAppWakeEnabled) {
+            stopWakeWord(keepWanted = false)
         }
     }
 
     fun startListening(languageTag: String, autoSend: Boolean = true) {
         mainHandler.post {
             currentAutoSend = autoSend
-            stopWakeWord()
+            stopWakeWord(keepWanted = wakeWanted)
             stopSpeaking()
             cleanupRecognizer()
 
@@ -122,6 +135,7 @@ class VoiceAssistant(
                     }
                     onStatus(msg)
                     onErrorToast(msg)
+                    maybeResumeWakeLater(1200L)
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -138,6 +152,7 @@ class VoiceAssistant(
                         onStatus(msg)
                         onErrorToast(msg)
                     }
+                    maybeResumeWakeLater(1500L)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -180,6 +195,7 @@ class VoiceAssistant(
             cleanupRecognizer()
             onListeningChanged(false)
             if (showStatus) onStatus("Listening stopped.")
+            maybeResumeWakeLater(1200L)
         }
     }
 
@@ -191,12 +207,137 @@ class VoiceAssistant(
         recognizer = null
     }
 
-    fun startWakeWord() {
-        // Kept as a no-op since v3.6.0 removed always-on background mic loops.
+    private fun maybeResumeWakeLater(delayMs: Long) {
+        restartWakeRunnable?.let { mainHandler.removeCallbacks(it) }
+        if (!wakeWanted || !appVisible) return
+        val task = Runnable {
+            if (wakeWanted && appVisible && recognizer == null && !wakeActive) {
+                startWakeWord(wakeLanguage)
+            }
+        }
+        restartWakeRunnable = task
+        mainHandler.postDelayed(task, delayMs)
     }
 
-    fun stopWakeWord() {
+    fun startWakeWord(languageTag: String = wakeLanguage) {
+        wakeLanguage = languageTag
+        wakeWanted = true
+        mainHandler.post {
+            if (!appVisible || recognizer != null) return@post
+            if (!isSpeechAvailable()) {
+                wakeWanted = false
+                wakeActive = false
+                onWakeWordFatalError("Speech recognition service not available on this phone.")
+                return@post
+            }
+            cleanupWakeRecognizer()
+            val sr = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+            if (sr == null) {
+                wakeWanted = false
+                wakeActive = false
+                onWakeWordFatalError("Could not start Hey Nexus listener on this phone.")
+                return@post
+            }
+            wakeRecognizer = sr
+            wakeActive = true
+            var triggered = false
+
+            fun checkAndTrigger(raw: String, isFinal: Boolean) {
+                if (triggered) return
+                val match = WAKE_PHRASE.find(raw) ?: return
+                val trailing = raw.substring(match.range.last + 1)
+                    .trim(' ', ',', '.', '!', '?', ':', '-')
+                // Trigger immediately on partial if user only says "Hey Nexus", or wait briefly for final if they kept speaking
+                if (!isFinal && trailing.isNotEmpty() && trailing.split(Regex("\\s+")).size < 3) {
+                    return
+                }
+                triggered = true
+                wakeErrors = 0
+                wakeActive = false
+                cleanupWakeRecognizer()
+                onStatus(if (trailing.isNotBlank()) "Heard: \"$trailing\"" else "Hey Nexus! Listening…")
+                onWakeWordDetected(trailing)
+            }
+
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    wakeErrors = 0
+                    onStatus("Say \"Hey Nexus\" anytime while app is open")
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+
+                override fun onError(error: Int) {
+                    wakeActive = false
+                    cleanupWakeRecognizer()
+                    if (!wakeWanted || !appVisible || triggered) return
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        wakeWanted = false
+                        onWakeWordFatalError("Allow Microphone permission to use Hey Nexus wake word.")
+                        return
+                    }
+                    wakeErrors++
+                    if (wakeErrors >= 6 && error in listOf(
+                            SpeechRecognizer.ERROR_CLIENT,
+                            SpeechRecognizer.ERROR_SERVER,
+                            SpeechRecognizer.ERROR_AUDIO
+                        )
+                    ) {
+                        wakeWanted = false
+                        onWakeWordFatalError("In-app Hey Nexus paused due to phone mic restriction. Tap the mic anytime.")
+                        return
+                    }
+                    val delay = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 500L
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1500L
+                        else -> 1200L
+                    }
+                    maybeResumeWakeLater(delay)
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    wakeActive = false
+                    cleanupWakeRecognizer()
+                    if (text.isNotEmpty()) checkAndTrigger(text, isFinal = true)
+                    if (!triggered && wakeWanted && appVisible) {
+                        maybeResumeWakeLater(500L)
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    if (partial.isNotEmpty()) checkAndTrigger(partial, isFinal = false)
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            }
+            runCatching { sr.startListening(intent) }.onFailure {
+                wakeActive = false
+                cleanupWakeRecognizer()
+                maybeResumeWakeLater(1500L)
+            }
+        }
+    }
+
+    fun stopWakeWord(keepWanted: Boolean = false) {
+        if (!keepWanted) wakeWanted = false
         wakeActive = false
+        restartWakeRunnable?.let { mainHandler.removeCallbacks(it) }
         mainHandler.post { cleanupWakeRecognizer() }
     }
 

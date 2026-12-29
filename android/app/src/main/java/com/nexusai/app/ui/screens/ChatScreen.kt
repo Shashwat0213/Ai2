@@ -44,14 +44,18 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
@@ -84,10 +88,12 @@ import coil.compose.AsyncImage
 import com.nexusai.app.NexusUiState
 import com.nexusai.app.R
 import com.nexusai.app.data.ChatMessage
+import com.nexusai.app.data.ExportedFile
 import com.nexusai.app.native.TaskCategory
 import com.nexusai.app.ui.components.FormattedMessageText
 import com.nexusai.app.ui.components.copyToClipboard
 import com.nexusai.app.ui.theme.Nexus
+import java.io.File
 import java.util.Calendar
 
 @Composable
@@ -99,6 +105,13 @@ fun ChatScreen(
     onRegenerate: () -> Unit,
     onEditUserMessage: (ChatMessage) -> Unit,
     onSpeakMessage: (String) -> Unit,
+    onExportPdf: (ChatMessage) -> Unit,
+    onExportExcel: (ChatMessage) -> Unit,
+    onOpenExported: (ExportedFile) -> Unit,
+    onShareExported: (ExportedFile) -> Unit,
+    onSaveImage: (String) -> Unit,
+    onShareImage: (String) -> Unit,
+    onRegenerateImage: (String) -> Unit,
     onPickFiles: () -> Unit,
     onTakePhoto: () -> Unit,
     onToggleMic: () -> Unit,
@@ -141,7 +154,13 @@ fun ChatScreen(
                 )
             }
         } else {
-            val lastAssistantIdx = state.messages.indexOfLast { it.role == "assistant" && it.content != "Thinking…" && !it.content.startsWith("Searching the live web") }
+            val lastAssistantIdx = state.messages.indexOfLast {
+                it.role == "assistant" &&
+                    it.content != "Thinking…" &&
+                    !it.content.startsWith("Searching the live web") &&
+                    it.content != "Generating image…" &&
+                    it.generatedImagePath == null
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -162,6 +181,13 @@ fun ChatScreen(
                             showRegenerate = idx == lastAssistantIdx && !state.sending,
                             onRegenerate = onRegenerate,
                             onSpeak = { onSpeakMessage(msg.content) },
+                            onExportPdf = { onExportPdf(msg) },
+                            onExportExcel = { onExportExcel(msg) },
+                            onOpenExported = onOpenExported,
+                            onShareExported = onShareExported,
+                            onSaveImage = onSaveImage,
+                            onShareImage = onShareImage,
+                            onRegenerateImage = onRegenerateImage,
                             onCopied = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onCopied(it)
@@ -590,6 +616,7 @@ private fun WelcomePanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
+                Icons.Rounded.Image to ("Generate image" to "Generate an image of "),
                 Icons.Rounded.MailOutline to ("Draft an email" to "Help me draft a clear, professional email about "),
                 Icons.Rounded.Description to ("Summarize PDF" to "Summarize this clearly in simple bullet points: "),
                 Icons.Rounded.AutoAwesome to ("Explain simply" to "Explain this topic in simple Hinglish steps: ")
@@ -708,11 +735,20 @@ private fun AssistantEditorialMessage(
     showRegenerate: Boolean,
     onRegenerate: () -> Unit,
     onSpeak: () -> Unit,
+    onExportPdf: () -> Unit,
+    onExportExcel: () -> Unit,
+    onOpenExported: (ExportedFile) -> Unit,
+    onShareExported: (ExportedFile) -> Unit,
+    onSaveImage: (String) -> Unit,
+    onShareImage: (String) -> Unit,
+    onRegenerateImage: (String) -> Unit,
     onCopied: (String) -> Unit
 ) {
     val colors = Nexus.colors
     val context = LocalContext.current
-    val isThinking = msg.content == "Thinking…" || msg.content.startsWith("Searching the live web")
+    val isThinking = msg.content == "Thinking…" ||
+        msg.content.startsWith("Searching the live web") ||
+        msg.content == "Generating image…"
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -755,10 +791,104 @@ private fun AssistantEditorialMessage(
                     onCopied = onCopied
                 )
             }
+
+            // Generated AI image card
+            msg.generatedImagePath?.let { path ->
+                val imgFile = remember(path) { File(path) }
+                if (imgFile.exists()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+                            .padding(8.dp)
+                    ) {
+                        AsyncImage(
+                            model = imgFile,
+                            contentDescription = msg.imagePrompt ?: "Generated image",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 200.dp, max = 360.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            MessageAction(Icons.Rounded.Download, "Save", colors.cyan) { onSaveImage(path) }
+                            MessageAction(Icons.Rounded.Share, "Share", colors.text) { onShareImage(path) }
+                            if (!msg.imagePrompt.isNullOrBlank()) {
+                                MessageAction(Icons.Rounded.Refresh, "New image", colors.violet) {
+                                    onRegenerateImage(msg.imagePrompt)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Exported PDF / Excel chips
+            if (msg.exportedFiles.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 2.dp)
+                ) {
+                    msg.exportedFiles.forEach { file ->
+                        val isPdf = file.label.equals("PDF", ignoreCase = true)
+                        val accent = if (isPdf) Color(0xFFF87171) else colors.green
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent.copy(alpha = 0.12f))
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                if (isPdf) Icons.Rounded.PictureAsPdf else Icons.Rounded.TableChart,
+                                contentDescription = file.label,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "Open ${file.label}",
+                                color = colors.text,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onOpenExported(file) }
+                            )
+                            Text("·", color = colors.muted, fontSize = 11.sp)
+                            Text(
+                                "Share",
+                                color = accent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onShareExported(file) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            val canExport = msg.generatedImagePath == null &&
+                msg.exportedFiles.isEmpty() &&
+                !msg.content.startsWith("Request failed:") &&
+                !msg.content.startsWith("Image generation failed:") &&
+                msg.content.length >= 12
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(top = 2.dp, start = 2.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 2.dp, start = 2.dp)
             ) {
                 MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", colors.muted) { onSpeak() }
                 MessageAction(Icons.Rounded.ContentCopy, "Copy", colors.muted) {
@@ -771,6 +901,10 @@ private fun AssistantEditorialMessage(
                         putExtra(Intent.EXTRA_TEXT, msg.content)
                     }
                     context.startActivity(Intent.createChooser(send, "Share NEXUS reply"))
+                }
+                if (canExport) {
+                    MessageAction(Icons.Rounded.PictureAsPdf, "PDF", Color(0xFFF87171)) { onExportPdf() }
+                    MessageAction(Icons.Rounded.TableChart, "Excel", colors.green) { onExportExcel() }
                 }
                 if (showRegenerate) {
                     MessageAction(Icons.Rounded.Refresh, "Retry", colors.cyan) { onRegenerate() }

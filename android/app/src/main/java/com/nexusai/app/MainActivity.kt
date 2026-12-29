@@ -553,6 +553,13 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onRegenerate = vm::regenerateLastReply,
                     onEditUserMessage = vm::editUserMessage,
                     onSpeakMessage = vm::speakText,
+                    onExportPdf = vm::exportMessageAsPdf,
+                    onExportExcel = vm::exportMessageAsExcel,
+                    onOpenExported = vm::openExportedFile,
+                    onShareExported = vm::shareExportedFile,
+                    onSaveImage = vm::saveGeneratedImage,
+                    onShareImage = vm::shareGeneratedImage,
+                    onRegenerateImage = vm::regenerateImage,
                     onPickFiles = {
                         filePicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "text/markdown", "text/csv"))
                     },
@@ -605,6 +612,10 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                         if (enabled) requestBackgroundWakeStart()
                         else vm.setWakeWordEnabled(false)
                     },
+                    onInAppWakeWordChange = { enabled ->
+                        if (enabled) requestMicThen { vm.setInAppWakeWordEnabled(true) }
+                        else vm.setInAppWakeWordEnabled(false)
+                    },
                     onQuickPhoneCommand = vm::runQuickPhoneCommand
                 )
 
@@ -629,6 +640,10 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onWakeWordChange = { enabled ->
                         if (enabled) requestBackgroundWakeStart()
                         else vm.setWakeWordEnabled(false)
+                    },
+                    onInAppWakeWordChange = { enabled ->
+                        if (enabled) requestMicThen { vm.setInAppWakeWordEnabled(true) }
+                        else vm.setInAppWakeWordEnabled(false)
                     },
                     onCheckUpdate = { vm.checkForUpdates(manual = true) },
                     onHistorySearchChange = vm::setHistorySearch,

@@ -92,7 +92,18 @@ const PROVIDERS = {
   gemini: { key: () => process.env.GEMINI_API_KEY, base: "https://generativelanguage.googleapis.com/v1beta" }
 };
 function providerConfig(name) { if (!Object.hasOwn(PROVIDERS, name)) throw new Error("Unsupported provider"); const config = PROVIDERS[name]; const key = config.key(); if (!key) throw new Error(`${name} API key is not configured in Render Environment Variables`); return { ...config, key }; }
-async function parseProviderResponse(response) { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data?.error?.message || data?.message || `Provider HTTP ${response.status}`); return data; }
+async function parseProviderResponse(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = data?.error;
+    const baseMsg = (typeof err === "string" ? err : err?.message) || data?.message || `Provider HTTP ${response.status}`;
+    const rawDetail = err?.metadata?.raw ? (typeof err.metadata.raw === "string" ? err.metadata.raw : JSON.stringify(err.metadata.raw)) : "";
+    const providerName = err?.metadata?.provider_name ? ` [${err.metadata.provider_name}]` : "";
+    const detail = rawDetail ? `: ${rawDetail.slice(0, 180)}` : "";
+    throw new Error(`${baseMsg}${providerName}${detail} (HTTP ${response.status})`);
+  }
+  return data;
+}
 async function requireAuth(req, res, next) {
   try {
     if (!firebaseReady) return res.status(503).json({ error: "Firebase Admin is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON in Render." });

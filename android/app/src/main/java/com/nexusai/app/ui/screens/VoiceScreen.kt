@@ -69,6 +69,7 @@ fun VoiceScreen(
     onReadLastReply: () -> Unit,
     onStopSpeaking: () -> Unit,
     onWakeWordChange: (Boolean) -> Unit,
+    onInAppWakeWordChange: (Boolean) -> Unit,
     onQuickPhoneCommand: (String) -> Unit
 ) {
     val colors = Nexus.colors
@@ -102,6 +103,54 @@ fun VoiceScreen(
         Column {
             Text("HANDS-FREE ASSISTANT", color = colors.cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
             Text("Voice", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+        }
+
+        // Opt-in In-App "Hey Nexus" Wake Word Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (state.prefs.inAppWakeWord) colors.violet.copy(alpha = 0.12f) else colors.surface)
+                .border(1.dp, if (state.prefs.inAppWakeWord) colors.violet else colors.border, RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (state.prefs.inAppWakeWord) colors.violet.copy(alpha = 0.25f) else colors.surfaceAlt)
+                ) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = if (state.prefs.inAppWakeWord) colors.cyan else colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("\"Hey Nexus\" Wake Word", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    Text(
+                        if (state.prefs.inAppWakeWord) "Active while app is open · auto-pauses in background"
+                        else "OFF by default · opt-in hands-free while app is open",
+                        color = if (state.prefs.inAppWakeWord) colors.green else colors.muted,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(checked = state.prefs.inAppWakeWord, onCheckedChange = onInAppWakeWordChange)
+            }
+            Text(
+                "Say \"Hey Nexus\" or \"Hey Nexus torch on\" / \"Hey Nexus play song on YouTube\" while NEXUS is on screen. Mic automatically stops when you minimize the app.",
+                color = colors.muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp
+            )
         }
 
         // Zero-Mic Quick Voice Bar Card
@@ -153,13 +202,13 @@ fun VoiceScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Why mic isn't always ON:",
+                        "Why screen-off \"Hey Google\" differs:",
                         color = colors.cyan,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "Screen-off \"Hey Google\" uses a special hardware DSP chip only Google/OEM system apps can access. For normal apps, always-on listening keeps Android's green mic dot ON 24/7 and drains battery. Instead, NEXUS keeps mic OFF until you trigger it:",
+                        "Screen-off wake words use a special hardware DSP chip restricted to Google/OEM apps. Normal apps can't access it without keeping Android's green mic dot ON 24/7. Use \"Hey Nexus\" above when app is open, or these zero-mic triggers anywhere:",
                         color = colors.muted,
                         fontSize = 10.sp,
                         lineHeight = 14.sp

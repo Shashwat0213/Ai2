@@ -2,7 +2,11 @@
 
 Native Android conversion of the NEXUS AI workspace, sharing the exact same Firebase project (`workflow-709b0`), Firestore chat schema (`users/{uid}/chats`), and Render backend (`https://nexus-ai-c4e2.onrender.com`).
 
-## Features Included (v3.9.0)
+## Features Included (v3.10.0)
+- **PDF & Excel (CSV) Export (`DocumentExportHelper`)**: One-tap **PDF** & **Excel** buttons under every AI reply — plus Hindi/Hinglish/English chat commands (e.g. `"isko pdf ya excel bana do"`). Supports Devanagari/Hindi Unicode PDFs, itemized estimate slip tables, and saves to `Downloads/NEXUS_AI/` with Open & Share!
+- **Free AI Image Generation (`ImageGenHelper`)**: Generate images/photos directly in chat with zero API key via Pollinations.ai (called from device IP). Includes **Save to Gallery**, **Share**, and **Retry/New** buttons!
+- **Opt-In In-App `"Hey Nexus"` Wake Word**: Toggleable hands-free listener that works while the app is open (supports trailing commands like `"Hey Nexus torch on"` and auto-pauses when minimized — never drains battery in background!).
+- **Fix `"Provider returned error"` Fallback**: Enriched backend error metadata in `server.js`, and made **Smart Auto** mode automatically roll over on *any* non-auth provider error across up to 8 free models!
 - **Strict Free-Only Cross-Provider Smart Auto (`LanguageHelper`)**: Auto mode selects the single best **free** model across **all 3 providers** (`Groq`, `Gemini`, and `OpenRouter :free` only — never biased to default provider, never uses paid models, and never sends photos to text-only models), with an **8-model automatic fallback queue** across providers on any recoverable API error (`400/402/403/404/429/5xx/timeout/empty/deprecated`). Manual provider/model pickers are **locked in Smart Auto** — switch to **Manual** to pick a specific model!
 - **Zero-Duplicate Dictation & Hindi/Devanagari Phone Actions**: Fixed doubled partial+final speech text in Chat dictation, added Devanagari live web cues (`LiveWebHelper` + `server.js`), and added **Play X on YouTube** + Devanagari command support (`PhoneActionHelper`) opening directly in the YouTube app!
 - **Fast/Free Auto-Fallback Smart Routing (`LanguageHelper`)**: Blocks deprecated models (`gemini-2.5-flash-lite`, `1.5`), prioritizes fast/free search-capable models (`Groq → Gemini 3.5 → OpenRouter :free`), and automatically retries backup models if a provider returns 404/429/rate-limit/unavailable errors.

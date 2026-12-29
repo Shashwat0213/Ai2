@@ -109,6 +109,10 @@ jobs:
           ${SIGN_NOTE}
 
           ### Features
+          - **On-Device PDF & Excel Export**: One-tap **PDF** & **Excel** buttons under every AI reply (plus Hindi/Hinglish/English commands like \`"isko pdf ya excel bana do"\`). Full Devanagari/Hindi Unicode PDF support, smart itemized table parsing, and auto-save to \`Downloads/NEXUS_AI/\` with Open & Share
+          - **Free AI Image Generation**: Generate photos/logos/art directly in chat with zero API key (Pollinations.ai via device IP) with **Save to Gallery**, **Share**, and **Retry** buttons
+          - **Opt-In In-App "Hey Nexus" Wake Word**: Toggleable hands-free listener active while the app is open (supports trailing commands like \`"Hey Nexus torch on"\` & auto-pauses when minimized — 0% hidden background mic drain!). Separate from the Zero-Mic Quick Voice Bar notification
+          - **Fix "Provider returned error"**: Enriched backend error details in \`server.js\` and made **Smart Auto** automatically fall back across all 8 free backup models on *any* non-auth provider error
           - **Strict Free-Only Cross-Provider Smart Auto**: Always picks the best **free** model across **Groq, Gemini & OpenRouter (\`:free\` only)** for Vision, Docs, Web Search, Code, Reasoning, Writing & Fast — never biased to one provider, with an **8-model automatic fallback queue** so errors/rate-limits/deprecated models recover automatically
           - **Manual Mode Lock**: Model & provider pickers are locked while in **Auto (Smart)** mode; switch to **Manual** anytime to pick a specific model yourself
           - **Fast/Free Auto-Fallback Routing**: Skips deprecated models (like \`gemini-2.5-flash-lite\`), adds Gemini \`google_search\` fallback in \`server.js\`, and prevents blank/stuck responses

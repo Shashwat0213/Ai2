@@ -54,11 +54,21 @@ data class AttachmentItem(
     val previewUri: String? = null
 )
 
+data class ExportedFile(
+    val path: String,
+    val name: String,
+    val mimeType: String,
+    val label: String // "PDF" or "Excel"
+)
+
 data class ChatMessage(
     val role: String, // "user" or "assistant"
     val content: String,
     val meta: String = "",
-    val attachments: List<AttachmentItem> = emptyList()
+    val attachments: List<AttachmentItem> = emptyList(),
+    val generatedImagePath: String? = null,
+    val imagePrompt: String? = null,
+    val exportedFiles: List<ExportedFile> = emptyList()
 )
 
 data class ChatSummary(
@@ -159,7 +169,8 @@ data class AppPreferences(
     val notifyDone: Boolean = false,
     val voiceLanguage: String = "en-IN",
     val voiceOutput: Boolean = false,
-    val liveWebEnabled: Boolean = true
+    val liveWebEnabled: Boolean = true,
+    val inAppWakeWord: Boolean = false
 )
 
 enum class AppPage(val label: String) {

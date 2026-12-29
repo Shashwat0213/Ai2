@@ -71,6 +71,7 @@ fun MoreScreen(
     onAutoLanguageChange: (Boolean) -> Unit,
     onNotifyDoneChange: (Boolean) -> Unit,
     onWakeWordChange: (Boolean) -> Unit,
+    onInAppWakeWordChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onHistorySearchChange: (String) -> Unit,
     onOpenChat: (String) -> Unit,
@@ -252,6 +253,8 @@ fun MoreScreen(
                 ToggleRow("Auto Hindi / Hinglish / Indian English", state.prefs.autoLanguage, onAutoLanguageChange)
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Completion notifications", state.prefs.notifyDone, onNotifyDoneChange)
+                HorizontalDivider(color = colors.border)
+                ToggleRow("\"Hey Nexus\" wake word (in-app only)", state.prefs.inAppWakeWord, onInAppWakeWordChange)
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Quick Voice Bar (zero-mic notification)", state.wakeWordEnabled, onWakeWordChange)
             }

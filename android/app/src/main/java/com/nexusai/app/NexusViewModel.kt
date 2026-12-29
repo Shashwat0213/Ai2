@@ -13,6 +13,7 @@ import com.nexusai.app.data.CalendarEventItem
 import com.nexusai.app.data.ChatMessage
 import com.nexusai.app.data.ChatSummary
 import com.nexusai.app.data.DriveFileItem
+import com.nexusai.app.data.ExportedFile
 import com.nexusai.app.data.FirebaseClient
 import com.nexusai.app.data.GmailMessageItem
 import com.nexusai.app.data.GoogleWorkspaceStatus
@@ -25,8 +26,10 @@ import com.nexusai.app.data.UserSession
 import com.nexusai.app.data.WorkspacePermissions
 import com.nexusai.app.native.AppUpdateHelper
 import com.nexusai.app.native.AppUpdateInfo
+import com.nexusai.app.native.DocumentExportHelper
 import com.nexusai.app.native.FileHelper
 import com.nexusai.app.native.GoogleSignInHelper
+import com.nexusai.app.native.ImageGenHelper
 import com.nexusai.app.native.LanguageHelper
 import com.nexusai.app.native.LiveWebHelper
 import com.nexusai.app.native.ModelRoute
@@ -230,9 +233,18 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             },
-            onWakeWordDetected = {},
+            onWakeWordDetected = { trailingCommand ->
+                if (trailingCommand.isNotBlank()) {
+                    handleVoiceCommandFromService(trailingCommand)
+                } else if (!_state.value.isListening && !_state.value.sending) {
+                    _state.update { it.copy(voiceStatus = "Hey Nexus! Listening…", toastMessage = "Hey Nexus! Speak your command.") }
+                    voiceAssistant?.startListening(_state.value.prefs.voiceLanguage, autoSend = true)
+                }
+            },
             onWakeWordFatalError = { msg ->
-                _state.update { it.copy(wakeWordEnabled = false, toastMessage = msg) }
+                val next = _state.value.prefs.copy(inAppWakeWord = false)
+                store.savePreferences(next)
+                _state.update { it.copy(prefs = next, voiceStatus = msg, toastMessage = msg) }
             }
         )
 
@@ -247,9 +259,9 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     fun onAppVisibilityChanged(visible: Boolean) {
         val returning = !appVisible && visible
         appVisible = visible
-        // Only run in-app wake recognizer if background foreground service is not active
         val bgRunning = NexusVoiceService.isRunning
-        voiceAssistant?.setAppVisible(visible, false)
+        val p = _state.value.prefs
+        voiceAssistant?.setAppVisible(visible, p.inAppWakeWord, p.voiceLanguage)
         _state.update { it.copy(wakeWordEnabled = bgRunning) }
         if (returning && _state.value.session != null) {
             refreshWorkspaceAndMcp()
@@ -684,11 +696,133 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         showToast("Photo attached — Vision model auto-selected!")
     }
 
+    fun setInAppWakeWordEnabled(enabled: Boolean) {
+        val next = _state.value.prefs.copy(inAppWakeWord = enabled)
+        store.savePreferences(next)
+        _state.update { it.copy(prefs = next) }
+        if (enabled) {
+            voiceAssistant?.startWakeWord(next.voiceLanguage)
+            showToast("Say \"Hey Nexus\" while the app is open! Pauses automatically when minimized.")
+        } else {
+            voiceAssistant?.stopWakeWord(keepWanted = false)
+            _state.update { it.copy(voiceStatus = "Tap the orb or mic to speak.") }
+            showToast("In-app \"Hey Nexus\" wake word OFF.")
+        }
+    }
+
+    fun exportMessageAsPdf(msg: ChatMessage) {
+        val ctx = getApplication<Application>()
+        DocumentExportHelper.exportPdf(ctx, msg.content, title = "NEXUS AI Document")
+            .onSuccess { file ->
+                val savedMsg = DocumentExportHelper.saveToDownloads(ctx, file).getOrNull()
+                _state.update { st ->
+                    val updated = st.messages.map {
+                        if (it === msg || (it.role == msg.role && it.content == msg.content && it.meta == msg.meta)) {
+                            it.copy(exportedFiles = (it.exportedFiles.filterNot { f -> f.label == "PDF" } + file))
+                        } else it
+                    }
+                    st.copy(messages = updated)
+                }
+                showToast(savedMsg ?: "PDF created: ${file.name}")
+            }
+            .onFailure { showToast("PDF error: ${it.message}") }
+    }
+
+    fun exportMessageAsExcel(msg: ChatMessage) {
+        val ctx = getApplication<Application>()
+        DocumentExportHelper.exportExcelCsv(ctx, msg.content)
+            .onSuccess { file ->
+                val savedMsg = DocumentExportHelper.saveToDownloads(ctx, file).getOrNull()
+                _state.update { st ->
+                    val updated = st.messages.map {
+                        if (it === msg || (it.role == msg.role && it.content == msg.content && it.meta == msg.meta)) {
+                            it.copy(exportedFiles = (it.exportedFiles.filterNot { f -> f.label == "Excel" } + file))
+                        } else it
+                    }
+                    st.copy(messages = updated)
+                }
+                showToast(savedMsg ?: "Excel CSV created: ${file.name}")
+            }
+            .onFailure { showToast("Excel error: ${it.message}") }
+    }
+
+    fun openExportedFile(file: ExportedFile) {
+        DocumentExportHelper.openFile(getApplication(), file)
+            .onFailure { showToast(it.message ?: "No app found to open ${file.label}.") }
+    }
+
+    fun shareExportedFile(file: ExportedFile) {
+        DocumentExportHelper.shareFile(getApplication(), file)
+            .onFailure { showToast(it.message ?: "Could not share ${file.label}.") }
+    }
+
+    fun saveExportedFile(file: ExportedFile) {
+        DocumentExportHelper.saveToDownloads(getApplication(), file)
+            .onSuccess { showToast(it) }
+            .onFailure { showToast(it.message ?: "Could not save file.") }
+    }
+
+    fun shareGeneratedImage(path: String) {
+        ImageGenHelper.shareImage(getApplication(), path)
+            .onFailure { showToast(it.message ?: "Could not share image.") }
+    }
+
+    fun saveGeneratedImage(path: String) {
+        ImageGenHelper.saveToGallery(getApplication(), path)
+            .onSuccess { showToast(it) }
+            .onFailure { showToast(it.message ?: "Could not save image.") }
+    }
+
+    fun regenerateImage(prompt: String) {
+        if (_state.value.sending || prompt.isBlank()) return
+        runImageGeneration(prompt, userPromptText = "Generate image: $prompt")
+    }
+
+    private fun runImageGeneration(imagePrompt: String, userPromptText: String) {
+        val st = _state.value
+        val userMsg = ChatMessage(role = "user", content = userPromptText)
+        val pending = ChatMessage(
+            role = "assistant",
+            content = "Generating image…",
+            meta = "Pollinations · Free Image Gen"
+        )
+        val base = st.messages + userMsg
+        _state.update {
+            it.copy(
+                sending = true,
+                promptDraft = "",
+                pendingAttachments = emptyList(),
+                messages = base + pending,
+                allowToolsForReply = false
+            )
+        }
+        activeChatJob = viewModelScope.launch {
+            ImageGenHelper.generateImage(getApplication(), imagePrompt)
+                .onSuccess { file ->
+                    val reply = ChatMessage(
+                        role = "assistant",
+                        content = "Here is your generated image for: \"$imagePrompt\"",
+                        meta = "Image Gen · Free",
+                        generatedImagePath = file.absolutePath,
+                        imagePrompt = imagePrompt
+                    )
+                    _state.update { it.copy(messages = base + reply, sending = false) }
+                }
+                .onFailure { err ->
+                    val reply = ChatMessage(
+                        role = "assistant",
+                        content = "Image generation failed: ${err.message}",
+                        meta = "Image Gen · Free"
+                    )
+                    _state.update { it.copy(messages = base + reply, sending = false, toastMessage = err.message) }
+                }
+        }
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
         val ctx = getApplication<Application>()
         _state.update { it.copy(wakeWordEnabled = enabled) }
         if (enabled) {
-            voiceAssistant?.stopWakeWord()
             runCatching {
                 NexusVoiceService.start(ctx, _state.value.prefs.voiceLanguage)
                 showToast("Quick Voice Bar ON — mic stays OFF until you tap Speak.")
@@ -698,7 +832,6 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else {
             NexusVoiceService.stop(ctx)
-            voiceAssistant?.stopWakeWord()
             showToast("Quick Voice Bar hidden.")
         }
     }
@@ -795,7 +928,11 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.sending) {
             _state.update { st ->
                 val cleaned = st.messages.dropLastWhile {
-                    it.role == "assistant" && (it.content == "Thinking…" || it.content.startsWith("Searching the live web"))
+                    it.role == "assistant" && (
+                        it.content == "Thinking…" ||
+                            it.content.startsWith("Searching the live web") ||
+                            it.content == "Generating image…"
+                        )
                 }
                 st.copy(messages = cleaned, sending = false, toastMessage = "Stopped generating.")
             }
@@ -907,7 +1044,7 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         val hasImage = attachments.any { it.isImage }
         val hasDoc = attachments.any { !it.isImage }
 
-        // Execute direct on-device phone commands immediately when no attachments are included
+        // Execute direct on-device phone commands, PDF/Excel exports, and free Image Gen immediately
         if (attachments.isEmpty()) {
             val action = PhoneActionHelper.tryExecute(getApplication(), displayText)
             if (action != null) {
@@ -923,6 +1060,79 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 if (_state.value.prefs.voiceOutput) {
                     voiceAssistant?.speak(action.speakText, _state.value.prefs.voiceLanguage)
                 }
+                return
+            }
+
+            val prevAssistant = st.messages.lastOrNull {
+                it.role == "assistant" &&
+                    it.content.isNotBlank() &&
+                    !it.content.startsWith("Request failed:") &&
+                    it.content != "Thinking…"
+            }
+            val exportReq = DocumentExportHelper.detectExportRequest(displayText, prevAssistant != null)
+            if (exportReq != null && prevAssistant != null) {
+                val ctx = getApplication<Application>()
+                val files = mutableListOf<ExportedFile>()
+                val notes = mutableListOf<String>()
+                if (exportReq.wantPdf) {
+                    DocumentExportHelper.exportPdf(ctx, prevAssistant.content, title = "NEXUS AI Document")
+                        .onSuccess { f ->
+                            files.add(f)
+                            val saved = DocumentExportHelper.saveToDownloads(ctx, f).getOrNull()
+                            notes.add("**PDF** ready: `${f.name}`" + (saved?.let { " ($it)" } ?: ""))
+                        }
+                        .onFailure { notes.add("PDF failed: ${it.message}") }
+                }
+                if (exportReq.wantExcel) {
+                    DocumentExportHelper.exportExcelCsv(ctx, prevAssistant.content)
+                        .onSuccess { f ->
+                            files.add(f)
+                            val saved = DocumentExportHelper.saveToDownloads(ctx, f).getOrNull()
+                            notes.add("**Excel (CSV)** ready: `${f.name}`" + (saved?.let { " ($it)" } ?: ""))
+                        }
+                        .onFailure { notes.add("Excel failed: ${it.message}") }
+                }
+                val userMsg = ChatMessage(role = "user", content = displayText)
+                val replyMsg = ChatMessage(
+                    role = "assistant",
+                    content = if (files.isNotEmpty()) {
+                        "Ban gaya! Neeche buttons se open, share, ya download kar sakte ho:\n\n" + notes.joinToString("\n")
+                    } else {
+                        "Export error:\n" + notes.joinToString("\n")
+                    },
+                    meta = "Export · On-Device · Free",
+                    exportedFiles = files
+                )
+                _state.update {
+                    it.copy(
+                        promptDraft = "",
+                        messages = it.messages + userMsg + replyMsg,
+                        allowToolsForReply = false
+                    )
+                }
+                return
+            }
+
+            if (ImageGenHelper.isVideoGenerationRequest(displayText)) {
+                val userMsg = ChatMessage(role = "user", content = displayText)
+                val replyMsg = ChatMessage(
+                    role = "assistant",
+                    content = "Video generation (Veo / Sora / Kling / Runway) ke liye paid API key lagti hai — Groq, Gemini Free aur OpenRouter `:free` mein free video generation available nahi hai.\n\n**Free alternatives abhi working:**\n• **Image / Photo generate karo** (e.g. \"ek futuristic car ki image banao\")\n• **PDF & Excel export karo** (kisi bhi reply ke neeche PDF/Excel tap karo)\n• Video script, shot list ya editing prompts banwa lo!",
+                    meta = "Capabilities · Info"
+                )
+                _state.update {
+                    it.copy(
+                        promptDraft = "",
+                        messages = it.messages + userMsg + replyMsg,
+                        allowToolsForReply = false
+                    )
+                }
+                return
+            }
+
+            val imgPrompt = ImageGenHelper.extractImagePrompt(displayText)
+            if (imgPrompt != null) {
+                runImageGeneration(imgPrompt, userPromptText = displayText)
                 return
             }
         }
@@ -1111,8 +1321,10 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                         if (err is CancellationException) throw err
                         lastError = err
                         val msg = err.message.orEmpty().lowercase()
-                        if (msg.contains("session expired")) throw err
-                        val retryable = msg.contains("no longer") ||
+                        if (msg.contains("session expired") || msg.contains("not signed in")) throw err
+                        val retryable = isAutoMode ||
+                            msg.contains("provider returned error") ||
+                            msg.contains("no longer") ||
                             msg.contains("deprecated") ||
                             msg.contains("decommissioned") ||
                             msg.contains("not found") ||
