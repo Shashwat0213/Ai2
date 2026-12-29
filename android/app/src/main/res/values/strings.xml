@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">NEXUS AI</string>
+    <string name="tile_voice_label">NEXUS Voice</string>
+    <string name="shortcut_voice_short">Speak</string>
+    <string name="shortcut_voice_long">Speak to NEXUS AI</string>
+    <string name="shortcut_scan_short">Scan Photo</string>
+    <string name="shortcut_scan_long">Analyze photo with Vision</string>
+    <string name="shortcut_new_chat_short">New Chat</string>
+    <string name="shortcut_new_chat_long">Start a new chat</string>
+    <string name="shortcut_plugins_short">Plugins</string>
+    <string name="shortcut_plugins_long">Open Plugins &amp; MCP Hub</string>
 </resources>

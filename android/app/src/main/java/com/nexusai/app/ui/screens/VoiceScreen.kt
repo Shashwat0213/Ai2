@@ -104,7 +104,7 @@ fun VoiceScreen(
             Text("Voice", color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
         }
 
-        // Background "Hey NEXUS" Wake-Word Card
+        // Zero-Mic Quick Voice Bar Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -112,7 +112,7 @@ fun VoiceScreen(
                 .background(if (state.wakeWordEnabled) colors.cyan.copy(alpha = 0.1f) else colors.surface)
                 .border(1.dp, if (state.wakeWordEnabled) colors.cyan else colors.border, RoundedCornerShape(20.dp))
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -134,21 +134,44 @@ fun VoiceScreen(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Background \"Hey NEXUS\"", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    Text("Quick Voice Bar (Zero-Mic)", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                     Text(
-                        if (state.wakeWordEnabled) "Active · notification control shown" else "Control phone from any app",
-                        color = if (state.wakeWordEnabled) colors.cyan else colors.muted,
+                        if (state.wakeWordEnabled) "Ready · 0% mic used while idle" else "Silent notification tap-to-speak bar",
+                        color = if (state.wakeWordEnabled) colors.green else colors.muted,
                         fontSize = 11.sp
                     )
                 }
                 Switch(checked = state.wakeWordEnabled, onCheckedChange = onWakeWordChange)
             }
-            Text(
-                "Android keeps a visible notification with a Stop button. Set Battery → Unrestricted if your phone pauses background voice.",
-                color = colors.muted,
-                fontSize = 10.sp,
-                lineHeight = 14.sp
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.bg)
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .padding(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Why mic isn't always ON:",
+                        color = colors.cyan,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Screen-off \"Hey Google\" uses a special hardware DSP chip only Google/OEM system apps can access. For normal apps, always-on listening keeps Android's green mic dot ON 24/7 and drains battery. Instead, NEXUS keeps mic OFF until you trigger it:",
+                        color = colors.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
+                    Text(
+                        "• Quick Settings Tile: Pull down shade → Edit → add \"NEXUS Voice\"\n• Notification Bar: Toggle above → tap \"Speak\" or \"Scan\" anytime\n• App Icon: Long-press icon → Speak / Scan / New Chat / Plugins\n• Share Sheet: Share any photo or text from WhatsApp/Gallery to NEXUS",
+                        color = colors.text,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
         }
 
         // Hero Orb Stage

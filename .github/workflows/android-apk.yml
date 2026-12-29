@@ -109,14 +109,14 @@ jobs:
           ${SIGN_NOTE}
 
           ### Features
-          - **Authentication**: Email/Password sign in, sign up (with display name), password reset, persistent session with thread-safe token refresh, and native Google Sign-In (Android Credential Manager)
-          - **Smart Auto AI Routing**: Automatically chooses Vision, Document, Coding, Reasoning, Writing, or Fast models across Gemini, OpenRouter, and Groq, with live pill and manual override sheet
-          - **Chat UX**: Live Stop button, Edit & Resend, Read Aloud / Copy / Share / Regenerate, image thumbnails, code blocks with copy buttons, and quick-action cards
-          - **Background "Hey NEXUS" & Phone Control**: Foreground microphone service with persistent notification & Stop button, plus direct English/Hinglish commands (torch, volume, battery, time, alarms/timers, Wi-Fi/Bluetooth, dialer, YouTube/Google/Maps search, opening apps)
-          - **In-App Updates**: Automatically checks GitHub Releases and installs updates directly inside the app with live download progress
+          - **New Glass Crystal Icon & Launch Screen**: Sculpted adaptive launcher icon plus animated branded splash/loading screen on startup
+          - **Zero-Mic Instant Voice & Phone Control**: Removed the always-on background microphone loop — 0% mic usage while idle! Trigger on-demand voice anytime via **Quick Settings Tile (\`NEXUS Voice\`)**, **Silent Quick Voice Bar**, **long-press App Shortcuts**, or **Share-to-NEXUS** (text/photos)
+          - **Plugins & MCP Marketplace**: Searchable Hub with 1-tap **Google Workspace** (Gmail, Calendar, Drive) and **Phone Control**, plus pre-configured remote MCP templates for **Zapier MCP**, **GitHub**, **Linear**, **Context7**, **Instagram**, **YouTube**, **Spotify**, **Notion**, **Slack**, and **Custom HTTPS MCP**
+          - **Obsidian / Porcelain Studio UI**: Editorial full-width AI responses, animated thinking indicator, ambient-glow Auth screen, floating composer capsule, and floating pill bottom navigation bar
+          - **Smart Auto AI Routing**: Automatically selects Vision, Document, Coding, Reasoning, Writing, or Fast models across Gemini, OpenRouter, and Groq
+          - **In-App Updates**: Automatically checks GitHub Releases and installs updates directly inside the app with live download progress (same permanent signing key — no uninstall needed!)
           - **Cloud Chat History, Camera & PDF**: Firestore sync with search, auto-compressed camera capture, multi-file picker, and on-device PDF extraction
-          - **Google Workspace & Advanced MCP**: Gmail, Calendar, Drive read-only access + collapsible Advanced External MCP manager
-          - **Personalization**: Adaptive launcher icon, Dark / Light / System themes, and Android 13+ completion notifications
+          - **Authentication**: Email/Password sign in/up, password reset, thread-safe token refresh, and native Google Sign-In (Android Credential Manager)
 
           ### Installation
           1. Download \`${APK_NAME}\` below.

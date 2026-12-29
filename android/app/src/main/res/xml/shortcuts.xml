@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_btn_speak_now"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="com.nexusai.app.action.START_VOICE_ON_DEMAND"
+            android:targetPackage="com.nexusai.app"
+            android:targetClass="com.nexusai.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_camera"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="com.nexusai.app.action.SCAN_PHOTO"
+            android:targetPackage="com.nexusai.app"
+            android:targetClass="com.nexusai.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_input_add"
+        android:shortcutShortLabel="@string/shortcut_new_chat_short"
+        android:shortcutLongLabel="@string/shortcut_new_chat_long">
+        <intent
+            android:action="com.nexusai.app.action.NEW_CHAT"
+            android:targetPackage="com.nexusai.app"
+            android:targetClass="com.nexusai.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="plugins"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_manage"
+        android:shortcutShortLabel="@string/shortcut_plugins_short"
+        android:shortcutLongLabel="@string/shortcut_plugins_long">
+        <intent
+            android:action="com.nexusai.app.action.OPEN_PLUGINS"
+            android:targetPackage="com.nexusai.app"
+            android:targetClass="com.nexusai.app.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -12,7 +12,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +93,7 @@ import com.nexusai.app.ui.screens.ChatScreen
 import com.nexusai.app.ui.screens.ChipRow
 import com.nexusai.app.ui.screens.ConnectionsScreen
 import com.nexusai.app.ui.screens.MoreScreen
+import com.nexusai.app.ui.screens.SplashLoadingScreen
 import com.nexusai.app.ui.screens.VoiceScreen
 import com.nexusai.app.ui.theme.Nexus
 import com.nexusai.app.ui.theme.NexusTheme
@@ -105,6 +109,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsState()
             val lifecycleOwner = LocalLifecycleOwner.current
+            var showSplash by remember { mutableStateOf(true) }
 
             DisposableEffect(lifecycleOwner) {
                 val obs = LifecycleEventObserver { _, event ->
@@ -119,7 +124,15 @@ class MainActivity : ComponentActivity() {
             }
 
             NexusTheme(themeMode = state.prefs.themeMode) {
-                NexusRoot(state = state, vm = vm)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    NexusRoot(state = state, vm = vm)
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut(animationSpec = tween(420))
+                    ) {
+                        SplashLoadingScreen(onFinished = { showSplash = false })
+                    }
+                }
             }
         }
     }
@@ -131,6 +144,43 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+
+        // Handle Quick Settings Tile, Quick Voice Bar, Shortcuts & VOICE_COMMAND
+        when (intent.action) {
+            NexusVoiceService.ACTION_START_VOICE, Intent.ACTION_VOICE_COMMAND -> {
+                vm.requestShortcutAction(NexusVoiceService.ACTION_START_VOICE)
+                return
+            }
+            NexusVoiceService.ACTION_SCAN_PHOTO -> {
+                vm.requestShortcutAction(NexusVoiceService.ACTION_SCAN_PHOTO)
+                return
+            }
+            NexusVoiceService.ACTION_NEW_CHAT -> {
+                vm.newChat()
+                return
+            }
+            NexusVoiceService.ACTION_OPEN_PLUGINS -> {
+                vm.setPage(AppPage.CONNECTIONS)
+                return
+            }
+            Intent.ACTION_SEND -> {
+                val type = intent.type.orEmpty()
+                if (type.startsWith("text/")) {
+                    intent.getStringExtra(Intent.EXTRA_TEXT)?.let { vm.handleSharedText(it) }
+                    return
+                } else if (type.startsWith("image/")) {
+                    val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                    if (uri != null) vm.handleSharedImage(uri)
+                    return
+                }
+            }
+        }
+
         if (intent.getBooleanExtra(NexusVoiceService.EXTRA_FROM_WAKE_SERVICE, false)) {
             val cmd = intent.getStringExtra(NexusVoiceService.EXTRA_VOICE_COMMAND)
             intent.removeExtra(NexusVoiceService.EXTRA_FROM_WAKE_SERVICE)
@@ -212,15 +262,33 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
     }
 
     val requestBackgroundWakeStart = {
-        requestMicThen {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                pendingNotifyAction = { vm.setWakeWordEnabled(true) }
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                vm.setWakeWordEnabled(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingNotifyAction = { vm.setWakeWordEnabled(true) }
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            vm.setWakeWordEnabled(true)
+        }
+    }
+
+    LaunchedEffect(state.pendingShortcutAction, state.session) {
+        val action = state.pendingShortcutAction ?: return@LaunchedEffect
+        if (state.session == null) return@LaunchedEffect
+        vm.consumeShortcutAction()
+        when (action) {
+            NexusVoiceService.ACTION_START_VOICE -> {
+                vm.setPage(AppPage.VOICE)
+                requestMicThen { vm.toggleListening() }
+            }
+            NexusVoiceService.ACTION_SCAN_PHOTO -> {
+                vm.setPage(AppPage.CHAT)
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    launchCamera()
+                } else {
+                    cameraPermission.launch(Manifest.permission.CAMERA)
+                }
             }
         }
     }

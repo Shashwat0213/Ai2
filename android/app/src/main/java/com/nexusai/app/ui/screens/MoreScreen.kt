@@ -227,7 +227,7 @@ fun MoreScreen(
                 HorizontalDivider(color = colors.border)
                 ToggleRow("Completion notifications", state.prefs.notifyDone, onNotifyDoneChange)
                 HorizontalDivider(color = colors.border)
-                ToggleRow("Hey NEXUS (background voice)", state.wakeWordEnabled, onWakeWordChange)
+                ToggleRow("Quick Voice Bar (zero-mic notification)", state.wakeWordEnabled, onWakeWordChange)
             }
         }
 

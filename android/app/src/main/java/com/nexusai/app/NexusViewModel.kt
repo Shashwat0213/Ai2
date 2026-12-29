@@ -104,6 +104,8 @@ data class NexusUiState(
     val downloadingUpdate: Boolean = false,
     val updateProgress: Float = 0f,
 
+    val pendingShortcutAction: String? = null,
+
     val toastMessage: String? = null
 ) {
     val filteredModels: List<ModelInfo>
@@ -631,6 +633,31 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         speakText(last)
     }
 
+    fun requestShortcutAction(action: String) {
+        _state.update { it.copy(pendingShortcutAction = action) }
+    }
+
+    fun consumeShortcutAction() {
+        _state.update { it.copy(pendingShortcutAction = null) }
+    }
+
+    fun handleSharedText(sharedText: String) {
+        val clean = sharedText.trim()
+        if (clean.isEmpty()) return
+        _state.update {
+            it.copy(
+                currentPage = AppPage.CHAT,
+                promptDraft = "Explain or summarize this clearly:\n\n$clean"
+            )
+        }
+    }
+
+    fun handleSharedImage(uri: Uri) {
+        _state.update { it.copy(currentPage = AppPage.CHAT) }
+        addAttachments(listOf(uri))
+        showToast("Photo attached — Vision model auto-selected!")
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
         val ctx = getApplication<Application>()
         _state.update { it.copy(wakeWordEnabled = enabled) }
@@ -638,15 +665,15 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             voiceAssistant?.stopWakeWord()
             runCatching {
                 NexusVoiceService.start(ctx, _state.value.prefs.voiceLanguage)
-                showToast("Background \"Hey NEXUS\" listening is ON.")
+                showToast("Quick Voice Bar ON — mic stays OFF until you tap Speak.")
             }.onFailure { err ->
                 _state.update { it.copy(wakeWordEnabled = false) }
-                showToast("Could not start background voice: ${err.message}")
+                showToast("Could not show Quick Voice Bar: ${err.message}")
             }
         } else {
             NexusVoiceService.stop(ctx)
             voiceAssistant?.stopWakeWord()
-            showToast("Background voice stopped.")
+            showToast("Quick Voice Bar hidden.")
         }
     }
 
@@ -657,10 +684,6 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.sending) {
                 showToast("Wait for the current AI reply to finish.")
                 return
-            }
-            if (NexusVoiceService.isRunning) {
-                NexusVoiceService.stop(getApplication())
-                _state.update { it.copy(wakeWordEnabled = false) }
             }
             voiceAssistant?.startListening(_state.value.prefs.voiceLanguage)
         }
