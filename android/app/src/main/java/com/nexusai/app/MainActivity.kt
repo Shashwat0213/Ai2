@@ -239,13 +239,39 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
         if (granted) action?.invoke() else vm.showToast("Microphone permission is required for voice input.")
     }
 
+    val systemVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            val text = matches?.firstOrNull()?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                vm.onVoiceResult(text, state.systemVoiceAutoSend)
+            } else {
+                vm.showToast("No speech detected. Try again.")
+            }
+        }
+    }
+
+    LaunchedEffect(state.systemVoiceNonce) {
+        if (state.systemVoiceNonce == 0) return@LaunchedEffect
+        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, state.prefs.voiceLanguage)
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to NEXUS AI…")
+        }
+        runCatching {
+            systemVoiceLauncher.launch(intent)
+        }.onFailure {
+            vm.showToast("No speech recognizer installed on this device. Install 'Google' app for voice typing.")
+        }
+    }
+
     var pendingNotifyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingNotifyAction
         pendingNotifyAction = null
         if (action != null) {
             action()
-            if (!granted) vm.showToast("Allow notifications so the background mic control stays visible.")
+            if (!granted) vm.showToast("Allow notifications so the Quick Voice Bar stays visible.")
         } else {
             vm.updateNotifyDone(granted)
             if (!granted) vm.showToast("Allow notifications in system settings for completion alerts.")
@@ -280,7 +306,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
         when (action) {
             NexusVoiceService.ACTION_START_VOICE -> {
                 vm.setPage(AppPage.VOICE)
-                requestMicThen { vm.toggleListening() }
+                requestMicThen { vm.toggleListening(autoSend = true) }
             }
             NexusVoiceService.ACTION_SCAN_PHOTO -> {
                 vm.setPage(AppPage.CHAT)
@@ -497,7 +523,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                             cameraPermission.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    onToggleMic = { requestMicThen { vm.toggleListening() } },
+                    onToggleMic = { requestMicThen { vm.toggleListening(autoSend = false) } },
                     onRemoveAttachment = vm::removeAttachment,
                     onOpenModelSheet = { vm.setShowModelSheet(true) },
                     onOpenPlugins = { vm.setPage(AppPage.CONNECTIONS) },
@@ -530,7 +556,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
 
                 AppPage.VOICE -> VoiceScreen(
                     state = state,
-                    onToggleListening = { requestMicThen { vm.toggleListening() } },
+                    onToggleListening = { requestMicThen { vm.toggleListening(autoSend = true) } },
                     onLanguageChange = vm::updateVoiceLanguage,
                     onToggleVoiceOutput = vm::toggleVoiceOutput,
                     onReadLastReply = vm::readLastReply,

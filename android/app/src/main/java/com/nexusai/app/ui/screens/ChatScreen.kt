@@ -179,6 +179,7 @@ fun ChatScreen(
             TaskCategory.CODING -> Color(0xFF2FD196)
             TaskCategory.REASONING -> Color(0xFFFFB86C)
             TaskCategory.DOCUMENT -> Color(0xFF60A5FA)
+            TaskCategory.SEARCH -> colors.cyan
             else -> colors.cyan
         }
         val pillIcon = when (route?.category) {
@@ -281,11 +282,45 @@ fun ChatScreen(
                 .background(colors.surface)
                 .border(
                     1.dp,
-                    if (hasImage) Color(0xFFA78BFA).copy(alpha = 0.65f) else colors.border,
+                    when {
+                        state.isListening -> Color(0xFFE11D48).copy(alpha = 0.75f)
+                        hasImage -> Color(0xFFA78BFA).copy(alpha = 0.65f)
+                        else -> colors.border
+                    },
                     RoundedCornerShape(26.dp)
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
+            if (state.isListening) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFE11D48).copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFE11D48)))
+                    Text(
+                        text = state.voiceStatus,
+                        color = colors.text,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Stop",
+                        color = Color(0xFFE11D48),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onToggleMic() }
+                    )
+                }
+            }
             if (state.pendingAttachments.isNotEmpty()) {
                 Row(
                     modifier = Modifier

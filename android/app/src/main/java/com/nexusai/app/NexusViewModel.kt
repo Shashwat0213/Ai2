@@ -106,6 +106,8 @@ data class NexusUiState(
     val updateProgress: Float = 0f,
 
     val pendingShortcutAction: String? = null,
+    val systemVoiceNonce: Int = 0,
+    val systemVoiceAutoSend: Boolean = false,
 
     val toastMessage: String? = null
 ) {
@@ -204,17 +206,22 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             context = app,
             onListeningChanged = { listening -> _state.update { it.copy(isListening = listening) } },
             onStatus = { status -> _state.update { it.copy(voiceStatus = status) } },
-            onFinalTranscript = { text ->
-                _state.update { it.copy(promptDraft = text, currentPage = AppPage.CHAT) }
-                sendMessage()
-            },
-            onWakeWordDetected = {
-                _state.update { it.copy(wakeWordEnabled = false, currentPage = AppPage.CHAT) }
-                viewModelScope.launch {
-                    delay(150L)
-                    voiceAssistant?.startListening(_state.value.prefs.voiceLanguage)
+            onErrorToast = { msg -> _state.update { it.copy(toastMessage = msg) } },
+            onPartialTranscript = { partial ->
+                if (_state.value.currentPage == AppPage.CHAT) {
+                    _state.update { it.copy(promptDraft = partial) }
                 }
             },
+            onFinalTranscript = { text, autoSend -> onVoiceResult(text, autoSend) },
+            onFallbackToSystemVoice = { autoSend ->
+                _state.update {
+                    it.copy(
+                        systemVoiceNonce = it.systemVoiceNonce + 1,
+                        systemVoiceAutoSend = autoSend
+                    )
+                }
+            },
+            onWakeWordDetected = {},
             onWakeWordFatalError = { msg ->
                 _state.update { it.copy(wakeWordEnabled = false, toastMessage = msg) }
             }
@@ -678,15 +685,28 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleListening() {
+    fun onVoiceResult(text: String, autoSend: Boolean) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        if (autoSend) {
+            _state.update { it.copy(promptDraft = clean, currentPage = AppPage.CHAT) }
+            sendMessage()
+        } else {
+            val existing = _state.value.promptDraft.trim()
+            val merged = if (existing.isEmpty()) clean else "$existing $clean"
+            _state.update { it.copy(promptDraft = merged) }
+        }
+    }
+
+    fun toggleListening(autoSend: Boolean = true) {
         if (_state.value.isListening) {
             voiceAssistant?.stopListening()
         } else {
-            if (_state.value.sending) {
+            if (_state.value.sending && autoSend) {
                 showToast("Wait for the current AI reply to finish.")
                 return
             }
-            voiceAssistant?.startListening(_state.value.prefs.voiceLanguage)
+            voiceAssistant?.startListening(_state.value.prefs.voiceLanguage, autoSend = autoSend)
         }
     }
 
@@ -885,15 +905,31 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        val wantsLiveWeb = st.prefs.liveWebEnabled && LiveWebHelper.shouldSearchWeb(displayText)
+        val mapWithCurrent = st.providerModels + (provider to st.allModels)
+        val candidates = if (st.prefs.modelMode == "auto") {
+            LanguageHelper.buildCandidateQueue(
+                currentProvider = provider,
+                currentModelId = model,
+                providerModels = mapWithCurrent,
+                text = displayText,
+                hasImage = hasImage,
+                hasDocument = hasDoc,
+                wantsSearch = wantsLiveWeb
+            )
+        } else {
+            listOf(com.nexusai.app.native.ModelCandidate(provider, model))
+        }
+
         if (st.prefs.modelMode == "auto") {
-            val mapWithCurrent = st.providerModels + (provider to st.allModels)
             val route = LanguageHelper.chooseBestRoute(
                 currentProvider = provider,
                 currentModelId = model,
                 providerModels = mapWithCurrent,
                 text = displayText,
                 hasImage = hasImage,
-                hasDocument = hasDoc
+                hasDocument = hasDoc,
+                wantsSearch = wantsLiveWeb
             )
             if (route != null) {
                 provider = route.provider
@@ -905,14 +941,13 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        if (model.isBlank()) {
+        if (candidates.isEmpty() || model.isBlank()) {
             showToast("Select an available model first.")
             return
         }
 
         val langRule = LanguageHelper.detectReplyLanguage(displayText, st.prefs.autoLanguage)
         val useTools = st.allowToolsForReply && st.toolsToggleAvailable
-        val wantsLiveWeb = st.prefs.liveWebEnabled && LiveWebHelper.shouldSearchWeb(displayText)
 
         val userMsg = ChatMessage(role = "user", content = displayText, attachments = attachments)
         val updatedMessages = st.messages + userMsg
@@ -965,35 +1000,84 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                 }.take(11_800)
 
                 val s = validSession()
-                val res = api.sendChat(
-                    token = s.idToken,
-                    provider = provider,
-                    model = model,
-                    messages = updatedMessages,
-                    lastMessageContent = apiText,
-                    lastMessageAttachments = attachments,
-                    workspaceToolsEnabled = useTools,
-                    clientWebGrounded = liveResult != null && liveResult.sourceCount > 0,
-                    onCallCreated = { call -> activeChatCall = call }
-                )
+                var usedProvider = provider
+                var usedModel = model
+                var lastError: Throwable? = null
+                var res: com.nexusai.app.data.ChatReply? = null
+
+                for ((attemptIdx, cand) in candidates.withIndex()) {
+                    try {
+                        usedProvider = cand.provider
+                        usedModel = cand.modelId
+                        if (attemptIdx > 0) {
+                            _state.update {
+                                it.copy(
+                                    messages = updatedMessages + ChatMessage(
+                                        role = "assistant",
+                                        content = "Thinking…",
+                                        meta = "${cand.provider} · ${cand.modelId.substringAfterLast("/")}$routeBadge · fallback"
+                                    )
+                                )
+                            }
+                        }
+                        res = api.sendChat(
+                            token = s.idToken,
+                            provider = cand.provider,
+                            model = cand.modelId,
+                            messages = updatedMessages,
+                            lastMessageContent = apiText,
+                            lastMessageAttachments = attachments,
+                            workspaceToolsEnabled = useTools,
+                            clientWebGrounded = liveResult != null && liveResult.sourceCount > 0,
+                            onCallCreated = { call -> activeChatCall = call }
+                        )
+                        if (res.reply.isNotBlank()) break
+                    } catch (err: Throwable) {
+                        if (err is CancellationException) throw err
+                        lastError = err
+                        val msg = err.message.orEmpty().lowercase()
+                        val retryable = msg.contains("no longer available") ||
+                            msg.contains("deprecated") ||
+                            msg.contains("decommissioned") ||
+                            msg.contains("not found") ||
+                            msg.contains("not supported") ||
+                            msg.contains("404") ||
+                            msg.contains("429") ||
+                            msg.contains("rate") ||
+                            msg.contains("quota") ||
+                            msg.contains("overload") ||
+                            msg.contains("unavailable") ||
+                            msg.contains("503") ||
+                            msg.contains("502") ||
+                            msg.contains("500") ||
+                            msg.contains("empty")
+                        if (!retryable || attemptIdx == candidates.lastIndex) {
+                            throw err
+                        }
+                    }
+                }
+
+                val finalReply = res ?: throw (lastError ?: IllegalStateException("No available AI model responded."))
                 activeChatCall = null
                 replyReceived = true
+                provider = usedProvider
+                model = usedModel
                 val webBadge = if (liveResult != null && liveResult.sourceCount > 0) {
                     " · Live Web (${liveResult.summaryLabel})"
                 } else ""
-                val toolMeta = if (res.toolsUsed.isNotEmpty()) {
-                    " · Tools: ${res.toolsUsed.distinct().joinToString(", ")}"
+                val toolMeta = if (finalReply.toolsUsed.isNotEmpty()) {
+                    " · Tools: ${finalReply.toolsUsed.distinct().joinToString(", ")}"
                 } else ""
                 val assistantMsg = ChatMessage(
                     role = "assistant",
-                    content = res.reply,
-                    meta = "$provider · ${model.substringAfterLast("/")}$routeBadge$webBadge$toolMeta"
+                    content = finalReply.reply,
+                    meta = "$usedProvider · ${usedModel.substringAfterLast("/")}$routeBadge$webBadge$toolMeta"
                 )
                 val finalMessages = updatedMessages + assistantMsg
                 _state.update { it.copy(messages = finalMessages, sending = false) }
 
                 if (_state.value.prefs.voiceOutput) {
-                    voiceAssistant?.speak(res.reply, _state.value.prefs.voiceLanguage)
+                    voiceAssistant?.speak(finalReply.reply, _state.value.prefs.voiceLanguage)
                 }
                 if (_state.value.prefs.notifyDone && !appVisible) {
                     NotificationHelper.showTaskComplete(getApplication())

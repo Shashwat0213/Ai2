@@ -109,6 +109,8 @@ jobs:
           ${SIGN_NOTE}
 
           ### Features
+          - **Fast/Free Auto-Fallback Routing**: Skips deprecated models (like \`gemini-2.5-flash-lite\`), picks the fastest available free model for **Live Web Search** (\`Groq → Gemini 3.5 → OpenRouter :free\`), and automatically retries backup models on 404/429/rate-limit errors
+          - **Bulletproof Voice & Mic Fix**: Chat composer mic now dictates live right into the message box with a visible listening banner, Voice tab auto-sends, and all mic options automatically fall back to Android's native voice dialog (\`RecognizerIntent\`) when inline \`SpeechRecognizer\` fails
           - **Live Web Real-Time Updates**: Toggleable **Live Web** pill in chat (ON by default) automatically pulls current date/time, **Google News**, **DuckDuckGo**, **Wikipedia**, and **CoinGecko** live crypto prices — no more 2024 cutoff answers! Also adds native Gemini Google Search grounding on the backend
           - **New Glass Crystal Icon & Launch Screen**: Sculpted adaptive launcher icon plus animated branded splash/loading screen on startup
           - **Zero-Mic Instant Voice & Phone Control**: Removed the always-on background microphone loop — 0% mic usage while idle! Trigger on-demand voice anytime via **Quick Settings Tile (\`NEXUS Voice\`)**, **Silent Quick Voice Bar**, **long-press App Shortcuts**, or **Share-to-NEXUS** (text/photos)

@@ -513,7 +513,10 @@ app.get("/api/models/:provider", requireAuth, async (req, res) => {
     else { url = `${config.base}/models`; headers.Authorization = `Bearer ${config.key}`; }
     const data = await parseProviderResponse(await fetch(url, { headers }));
     const models = name === "gemini"
-      ? (data.models || []).filter(x => (x.supportedGenerationMethods || []).includes("generateContent")).map(x => ({ id: (x.name || "").replace(/^models\//, ""), name: x.displayName || x.name }))
+      ? (data.models || [])
+          .filter(x => (x.supportedGenerationMethods || []).includes("generateContent"))
+          .map(x => ({ id: (x.name || "").replace(/^models\//, ""), name: x.displayName || x.name }))
+          .filter(m => !/gemini-(1\.|2\.5-flash-lite|pro-vision)/i.test(m.id) && !/(embed|tts|imagen|veo|aqa)/i.test(m.id))
       : (data.data || []).filter(x => x.id && !x.id.includes("whisper") && !x.id.includes("guard")).map(x => ({ id: x.id, name: x.name || x.id }));
     res.json({ models });
   } catch (error) { res.status(400).json({ error: error.message }); }
