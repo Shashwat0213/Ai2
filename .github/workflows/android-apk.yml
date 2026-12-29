@@ -109,6 +109,7 @@ jobs:
           ${SIGN_NOTE}
 
           ### Features
+          - **Live Web Real-Time Updates**: Toggleable **Live Web** pill in chat (ON by default) automatically pulls current date/time, **Google News**, **DuckDuckGo**, **Wikipedia**, and **CoinGecko** live crypto prices — no more 2024 cutoff answers! Also adds native Gemini Google Search grounding on the backend
           - **New Glass Crystal Icon & Launch Screen**: Sculpted adaptive launcher icon plus animated branded splash/loading screen on startup
           - **Zero-Mic Instant Voice & Phone Control**: Removed the always-on background microphone loop — 0% mic usage while idle! Trigger on-demand voice anytime via **Quick Settings Tile (\`NEXUS Voice\`)**, **Silent Quick Voice Bar**, **long-press App Shortcuts**, or **Share-to-NEXUS** (text/photos)
           - **Plugins & MCP Marketplace**: Searchable Hub with 1-tap **Google Workspace** (Gmail, Calendar, Drive) and **Phone Control**, plus pre-configured remote MCP templates for **Zapier MCP**, **GitHub**, **Linear**, **Context7**, **Instagram**, **YouTube**, **Spotify**, **Notion**, **Slack**, and **Custom HTTPS MCP**

@@ -61,7 +61,8 @@ class PreferencesStore(context: Context) {
             autoLanguage = prefs.getBoolean("autoLanguage", true),
             notifyDone = prefs.getBoolean("notifyDone", false),
             voiceLanguage = prefs.getString("voiceLanguage", "en-IN") ?: "en-IN",
-            voiceOutput = prefs.getBoolean("voiceOutput", false)
+            voiceOutput = prefs.getBoolean("voiceOutput", false),
+            liveWebEnabled = prefs.getBoolean("liveWebEnabled", true)
         )
     }
 
@@ -78,6 +79,7 @@ class PreferencesStore(context: Context) {
             .putBoolean("notifyDone", p.notifyDone)
             .putString("voiceLanguage", p.voiceLanguage)
             .putBoolean("voiceOutput", p.voiceOutput)
+            .putBoolean("liveWebEnabled", p.liveWebEnabled)
             .apply()
     }
 }

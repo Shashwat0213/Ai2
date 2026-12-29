@@ -105,6 +105,7 @@ fun ChatScreen(
     onRemoveAttachment: (String) -> Unit,
     onOpenModelSheet: () -> Unit,
     onOpenPlugins: () -> Unit,
+    onToggleLiveWeb: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     onCopied: (String) -> Unit
 ) {
@@ -140,7 +141,7 @@ fun ChatScreen(
                 )
             }
         } else {
-            val lastAssistantIdx = state.messages.indexOfLast { it.role == "assistant" && it.content != "Thinking…" }
+            val lastAssistantIdx = state.messages.indexOfLast { it.role == "assistant" && it.content != "Thinking…" && !it.content.startsWith("Searching the live web") }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -171,7 +172,7 @@ fun ChatScreen(
             }
         }
 
-        // Smart Model + Plugins status strip above floating composer
+        // Smart Model + Live Web + Plugins status strip above floating composer
         val route = state.liveRoute
         val pillAccent = when (route?.category) {
             TaskCategory.VISION -> Color(0xFFA78BFA)
@@ -190,15 +191,15 @@ fun ChatScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(99.dp))
                     .background(pillAccent.copy(alpha = 0.12f))
                     .border(1.dp, pillAccent.copy(alpha = 0.38f), RoundedCornerShape(99.dp))
@@ -212,9 +213,36 @@ fun ChatScreen(
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 175.dp)
                 )
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Choose model", tint = pillAccent, modifier = Modifier.size(14.dp))
+            }
+
+            // Live Web Search Toggle Pill
+            val webOn = state.prefs.liveWebEnabled
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(if (webOn) colors.cyan.copy(alpha = 0.14f) else colors.surface)
+                    .border(1.dp, if (webOn) colors.cyan.copy(alpha = 0.5f) else colors.border, RoundedCornerShape(99.dp))
+                    .clickable { onToggleLiveWeb() }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (webOn) colors.cyan else colors.muted)
+                )
+                Text(
+                    text = if (webOn) "Live Web" else "Web off",
+                    color = if (webOn) colors.cyan else colors.muted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Row(
@@ -649,7 +677,7 @@ private fun AssistantEditorialMessage(
 ) {
     val colors = Nexus.colors
     val context = LocalContext.current
-    val isThinking = msg.content == "Thinking…"
+    val isThinking = msg.content == "Thinking…" || msg.content.startsWith("Searching the live web")
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -682,7 +710,7 @@ private fun AssistantEditorialMessage(
         }
 
         if (isThinking) {
-            ThinkingDots()
+            ThinkingDots(label = msg.content)
         } else {
             Box(modifier = Modifier.fillMaxWidth().padding(start = 2.dp)) {
                 FormattedMessageText(
@@ -733,7 +761,7 @@ private fun MessageAction(icon: ImageVector, label: String, tint: Color, onClick
 }
 
 @Composable
-private fun ThinkingDots() {
+private fun ThinkingDots(label: String = "Thinking…") {
     val colors = Nexus.colors
     val infinite = rememberInfiniteTransition(label = "thinking")
     val a1 by infinite.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a1")
@@ -758,6 +786,6 @@ private fun ThinkingDots() {
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text("Thinking…", color = colors.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = colors.muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
     }
 }

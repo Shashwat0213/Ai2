@@ -2,7 +2,8 @@
 
 Native Android conversion of the NEXUS AI workspace, sharing the exact same Firebase project (`workflow-709b0`), Firestore chat schema (`users/{uid}/chats`), and Render backend (`https://nexus-ai-c4e2.onrender.com`).
 
-## Features Included (v3.6.0)
+## Features Included (v3.7.0)
+- **Live Web Real-Time Updates (`LiveWebHelper`)**: Toggleable **Live Web** pill in chat (ON by default) automatically fetches current date/time, **Google News RSS (`en-IN`)**, **DuckDuckGo Instant Answer**, **Wikipedia**, and **CoinGecko** live crypto prices for latest news, trending topics, YouTube/video queries, prices, matches, and 2025/2026+ facts — zero extra API key needed! Backend (`server.js`) also adds native Gemini `google_search` grounding and server-side live web search for the web app.
 - **Brand-New Glass Crystal App Icon & Animated Loading Screen**: Sculpted cyan-to-violet adaptive icon (`mipmap-anydpi-v26`) plus smooth branded animated launch/splash screen (`SplashLoadingScreen`).
 - **Zero-Mic Instant Voice Triggers (No Always-On Mic Dot!)**:
   - **Quick Settings Tile (`NexusTileService`)**: Add **NEXUS Voice** tile in Android Quick Settings to start voice from any app strictly on demand.

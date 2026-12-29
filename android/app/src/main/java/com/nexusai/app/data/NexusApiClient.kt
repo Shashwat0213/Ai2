@@ -49,6 +49,7 @@ class NexusApiClient {
         lastMessageContent: String,
         lastMessageAttachments: List<AttachmentItem>,
         workspaceToolsEnabled: Boolean,
+        clientWebGrounded: Boolean = false,
         onCallCreated: ((okhttp3.Call) -> Unit)? = null
     ): ChatReply = withContext(Dispatchers.IO) {
         val msgArray = JSONArray()
@@ -83,6 +84,7 @@ class NexusApiClient {
             .put("model", model)
             .put("messages", msgArray)
             .put("workspaceToolsEnabled", workspaceToolsEnabled)
+            .put("clientWebGrounded", clientWebGrounded)
         val req = Request.Builder()
             .url("$base/api/chat")
             .header("Authorization", "Bearer $token")

@@ -28,6 +28,7 @@ import com.nexusai.app.native.AppUpdateInfo
 import com.nexusai.app.native.FileHelper
 import com.nexusai.app.native.GoogleSignInHelper
 import com.nexusai.app.native.LanguageHelper
+import com.nexusai.app.native.LiveWebHelper
 import com.nexusai.app.native.ModelRoute
 import com.nexusai.app.native.NexusVoiceService
 import com.nexusai.app.native.NotificationHelper
@@ -689,6 +690,14 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun toggleLiveWeb() {
+        val next = !_state.value.prefs.liveWebEnabled
+        val updated = _state.value.prefs.copy(liveWebEnabled = next)
+        store.savePreferences(updated)
+        _state.update { it.copy(prefs = updated) }
+        showToast(if (next) "Live Web updates ON (news, latest info & dates)." else "Live Web updates OFF.")
+    }
+
     fun setPromptDraft(text: String) {
         _state.update { it.copy(promptDraft = text) }
     }
@@ -902,12 +911,16 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val langRule = LanguageHelper.detectReplyLanguage(displayText, st.prefs.autoLanguage)
-        val apiText = if (langRule.isNotBlank()) "$displayText\n\n[Response language preference: $langRule]" else displayText
         val useTools = st.allowToolsForReply && st.toolsToggleAvailable
+        val wantsLiveWeb = st.prefs.liveWebEnabled && LiveWebHelper.shouldSearchWeb(displayText)
 
         val userMsg = ChatMessage(role = "user", content = displayText, attachments = attachments)
         val updatedMessages = st.messages + userMsg
-        val pendingMsg = ChatMessage(role = "assistant", content = "Thinking…", meta = "$provider · ${model.substringAfterLast("/")}$routeBadge")
+        val pendingMsg = ChatMessage(
+            role = "assistant",
+            content = if (wantsLiveWeb) "Searching the live web…" else "Thinking…",
+            meta = "$provider · ${model.substringAfterLast("/")}$routeBadge"
+        )
 
         _state.update {
             it.copy(
@@ -922,6 +935,35 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
         activeChatJob = viewModelScope.launch {
             var replyReceived = false
             try {
+                val liveResult = if (wantsLiveWeb) {
+                    runCatching { LiveWebHelper.fetchLiveContext(displayText) }.getOrNull()
+                } else null
+
+                if (wantsLiveWeb) {
+                    _state.update {
+                        it.copy(
+                            messages = updatedMessages + ChatMessage(
+                                role = "assistant",
+                                content = "Thinking…",
+                                meta = "$provider · ${model.substringAfterLast("/")}$routeBadge"
+                            )
+                        )
+                    }
+                }
+
+                val apiText = buildString {
+                    append(displayText)
+                    if (liveResult != null && liveResult.sourceCount > 0) {
+                        append("\n\n")
+                        append(liveResult.contextBlock)
+                    } else {
+                        append("\n\n[Current date & time: ${LiveWebHelper.currentDateString()}]")
+                    }
+                    if (langRule.isNotBlank()) {
+                        append("\n\n[Response language preference: $langRule]")
+                    }
+                }.take(11_800)
+
                 val s = validSession()
                 val res = api.sendChat(
                     token = s.idToken,
@@ -931,17 +973,21 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
                     lastMessageContent = apiText,
                     lastMessageAttachments = attachments,
                     workspaceToolsEnabled = useTools,
+                    clientWebGrounded = liveResult != null && liveResult.sourceCount > 0,
                     onCallCreated = { call -> activeChatCall = call }
                 )
                 activeChatCall = null
                 replyReceived = true
+                val webBadge = if (liveResult != null && liveResult.sourceCount > 0) {
+                    " · Live Web (${liveResult.summaryLabel})"
+                } else ""
                 val toolMeta = if (res.toolsUsed.isNotEmpty()) {
                     " · Tools: ${res.toolsUsed.distinct().joinToString(", ")}"
                 } else ""
                 val assistantMsg = ChatMessage(
                     role = "assistant",
                     content = res.reply,
-                    meta = "$provider · ${model.substringAfterLast("/")}$routeBadge$toolMeta"
+                    meta = "$provider · ${model.substringAfterLast("/")}$routeBadge$webBadge$toolMeta"
                 )
                 val finalMessages = updatedMessages + assistantMsg
                 _state.update { it.copy(messages = finalMessages, sending = false) }

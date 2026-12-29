@@ -158,7 +158,8 @@ data class AppPreferences(
     val autoLanguage: Boolean = true,
     val notifyDone: Boolean = false,
     val voiceLanguage: String = "en-IN",
-    val voiceOutput: Boolean = false
+    val voiceOutput: Boolean = false,
+    val liveWebEnabled: Boolean = true
 )
 
 enum class AppPage(val label: String) {

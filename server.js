@@ -593,7 +593,57 @@ async function runOpenAICompatibleChat(config, model, initialMessages, uid, allo
   }
   throw new Error("Workspace tool-call limit reached. Please ask a narrower question.");
 }
-async function runGeminiChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS) {
+const LIVE_WEB_CUE_RE = /\b(latest|recent|newest|today|yesterday|tonight|tomorrow|currently|current|now|breaking|live|update|updates|news|trending|viral|aaj|kal|abhi|naya|nayi|naye|taza|taaza|score|match|ipl|cricket|football|price|rate|stock|bitcoin|btc|eth|ethereum|solana|crypto|weather|mausam|youtube|video|channel|release|released|launch|launched|trailer|episode|season|winner|result|election|ceo|president|prime\s+minister|2025|2026|2027|who\s+is|who\s+won|what\s+happened)\b/i;
+
+function decodeXmlEntities(str = "") {
+  return String(str)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&apos;/g, "'");
+}
+
+async function fetchServerLiveWebContext(query) {
+  const q = String(query || "").trim().slice(0, 180);
+  if (!q) return "";
+  const nowStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }) + " IST";
+  const enc = encodeURIComponent(q);
+  const results = await Promise.allSettled([
+    fetch(`https://news.google.com/rss/search?q=${enc}&hl=en-IN&gl=IN&ceid=IN:en`, { signal: AbortSignal.timeout(4500), headers: { "User-Agent": "NEXUS-AI/3.7" } }).then(r => r.ok ? r.text() : ""),
+    fetch(`https://api.duckduckgo.com/?q=${enc}&format=json&no_html=1&skip_disambig=1`, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": "NEXUS-AI/3.7" } }).then(r => r.ok ? r.json() : null),
+    fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc}&format=json&srlimit=3`, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": "NEXUS-AI/3.7" } }).then(r => r.ok ? r.json() : null)
+  ]);
+
+  const lines = [`[LIVE REAL-TIME WEB CONTEXT]`, `Current date & time: ${nowStr}`];
+  const xml = results[0].status === "fulfilled" ? results[0].value : "";
+  if (xml) {
+    const items = [];
+    const re = /<item>([\s\S]*?)<\/item>/gi;
+    let m;
+    while ((m = re.exec(xml)) !== null && items.length < 7) {
+      const block = m[1];
+      const title = decodeXmlEntities((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "").trim();
+      const pubDate = decodeXmlEntities((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || "").trim();
+      if (title) items.push(`${items.length + 1}. ${title}${pubDate ? ` [${pubDate}]` : ""}`);
+    }
+    if (items.length) lines.push("\nRecent Web & News Results:", ...items);
+  }
+  const ddg = results[1].status === "fulfilled" ? results[1].value : null;
+  const ddgText = ddg ? [ddg.Answer, ddg.AbstractText || ddg.Abstract].filter(Boolean).join("\n").trim() : "";
+  if (ddgText) lines.push("\nInstant Summary:", ddgText.slice(0, 600));
+  const wiki = results[2].status === "fulfilled" ? results[2].value?.query?.search || [] : [];
+  if (wiki.length) {
+    lines.push("\nWikipedia Facts:");
+    wiki.forEach(w => lines.push(`- ${w.title}: ${String(w.snippet || "").replace(/<[^>]+>/g, "").slice(0, 200)}`));
+  }
+  lines.push("\nInstructions: Use the live results above with their exact dates and sources. Do NOT claim your knowledge ends in 2024 when live results are provided.");
+  return lines.join("\n");
+}
+
+async function runGeminiChat(config, model, initialMessages, uid, allowTools, mcpTools=[], workspaceTools=WORKSPACE_TOOLS, useGoogleSearch=false) {
   const contents = initialMessages.map(item => {
     const parts = [];
     if (item.content) parts.push({ text: item.content });
@@ -611,12 +661,17 @@ async function runGeminiChat(config, model, initialMessages, uid, allowTools, mc
   for (let turn = 0; turn < 4; turn++) {
     const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } };
     if (allowTools) body.tools = [{ functionDeclarations: geminiToolDefinitions(mcpTools,workspaceTools) }];
+    else if (useGoogleSearch) body.tools = [{ google_search: {} }];
     const url = `${config.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.key)}`;
-    const data = await parseProviderResponse(await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }));
+    const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    const data = await parseProviderResponse(response);
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
     const calls = parts.filter(part => part.functionCall?.name);
-    if (!calls.length) return { reply: parts.filter(part => !part.thought).map(part => part.text || "").join(""), toolsUsed };
+    if (!calls.length) {
+      if (useGoogleSearch && candidate?.groundingMetadata?.webSearchQueries?.length) toolsUsed.push("google_search");
+      return { reply: parts.filter(part => !part.thought).map(part => part.text || "").join(""), toolsUsed };
+    }
     if (!allowTools) throw new Error("The model requested a Workspace tool when tool access was not enabled.");
     if (calls.length > 3) throw new Error("The model requested too many Workspace tools in one step.");
     contents.push({ role: "model", parts });
@@ -644,6 +699,7 @@ app.post("/api/chat", requireAuth, async (req, res) => {
     if (messages.some(item => !item.content.trim() && !item.attachments.length)) return res.status(400).json({ error: "Empty messages are not allowed." });
     const config = providerConfig(name);
     const allowTools = req.body?.workspaceToolsEnabled === true;
+    const clientWebGrounded = req.body?.clientWebGrounded === true;
     let mcpTools=[], workspaceTools=[];
     if (allowTools) {
       const googleSnap = await userGoogleDoc(req.user.uid).get();
@@ -654,11 +710,21 @@ app.post("/api/chat", requireAuth, async (req, res) => {
       mcpTools = await getAiMcpTools(req.user.uid);
       if (!workspaceTools.length && !mcpTools.length) return res.status(400).json({ error: "Connect Google Workspace or add an approved MCP connection before enabling tools." });
     }
+    const lastIdx = messages.length - 1;
+    const lastUserText = messages[lastIdx]?.role === "user" ? messages[lastIdx].content : "";
+    const wantsLiveWeb = !clientWebGrounded && LIVE_WEB_CUE_RE.test(lastUserText);
+    const useGeminiSearch = name === "gemini" && !allowTools && wantsLiveWeb;
+    if (wantsLiveWeb && !useGeminiSearch) {
+      const liveCtx = await fetchServerLiveWebContext(lastUserText).catch(() => "");
+      if (liveCtx) messages[lastIdx].content = `${lastUserText}\n\n${liveCtx}`.slice(0, 12000);
+    }
     const result = name === "gemini"
-      ? await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools)
+      ? await runGeminiChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools, useGeminiSearch)
       : await runOpenAICompatibleChat({ ...config, name }, model, messages, req.user.uid, allowTools, mcpTools, workspaceTools);
     if (!result.reply) throw new Error("Model returned an empty response.");
-    res.json({ reply: result.reply, toolsUsed: result.toolsUsed || [] });
+    const toolsUsed = result.toolsUsed || [];
+    if (wantsLiveWeb && !useGeminiSearch && !toolsUsed.includes("live_web")) toolsUsed.push("live_web");
+    res.json({ reply: result.reply, toolsUsed });
   } catch (error) { res.status(400).json({ error: error.message || "Request failed." }); }
 });
 app.get("/", (_req, res) => res.json({ app: "NEXUS AI API", status: "running", firebaseAdmin: firebaseReady, endpoints: ["/api/health", "/api/models/:provider", "/api/chat", "/api/google/*", "/api/workspace/*", "/api/mcp"] }));

@@ -501,6 +501,7 @@ private fun NexusRoot(state: NexusUiState, vm: NexusViewModel) {
                     onRemoveAttachment = vm::removeAttachment,
                     onOpenModelSheet = { vm.setShowModelSheet(true) },
                     onOpenPlugins = { vm.setPage(AppPage.CONNECTIONS) },
+                    onToggleLiveWeb = vm::toggleLiveWeb,
                     onQuickPrompt = vm::setPromptDraft,
                     onCopied = vm::showToast
                 )
